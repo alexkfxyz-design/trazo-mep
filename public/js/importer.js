@@ -73,6 +73,16 @@ function wallMaskFrom(ctx,w,h,pxPerM,boxes){const d=ctx.getImageData(0,0,w,h).da
  const m2=new Uint8Array(N);for(let i=0,j=0;i<N;i++,j+=4)m2[i]=(0.3*d[j]+0.59*d[j+1]+0.11*d[j+2])<165?1:0;for(const b of boxes){const x0=Math.max(0,Math.floor(b[0])-2),y0=Math.max(0,Math.floor(b[1])-2),x1=Math.min(w,Math.ceil(b[2])+2),y1=Math.min(h,Math.ceil(b[3])+2);for(let y=y0;y<y1;y++)if(x1>x0)m2.fill(0,y*w+x0,y*w+x1)}
  const r2=Math.max(2,Math.round(0.10*P)),ro=Math.max(1,Math.round(0.035*P));res.alt=morph(morph(morph(morph(m2,w,h,r2,true),w,h,r2,false),w,h,ro,false),w,h,ro,true);return res}
 
+function maskRects(mask,W,H,pxm,toM,minL=0.25){const c=Math.max(1,Math.round(0.05*pxm)),gw=Math.ceil(W/c),gh=Math.ceil(H/c),g=new Uint8Array(gw*gh);
+ for(let y=0;y<H;y++){const gy=(y/c|0)*gw,o=y*W;for(let x=0;x<W;x++)if(mask[o+x])g[gy+(x/c|0)]++}
+ const th=Math.max(1,Math.round(c*c*0.35));for(let i=0;i<g.length;i++)g[i]=g[i]>=th?1:0;
+ const out=[],open=new Map();
+ for(let y=0;y<=gh;y++){const runs=new Map();if(y<gh){let x=0;while(x<gw){if(g[y*gw+x]){let j=x;while(j<gw&&g[y*gw+j])j++;runs.set(x+','+j,[x,j]);x=j}else x++}}
+  for(const [k,r] of open){if(runs.has(k)){runs.delete(k)}else{out.push(r);open.delete(k)}}
+  for(const [k,[a,b]] of runs)open.set(k,{x0:a,x1:b,y0:y,y1:y+1});for(const [k,r] of open)r.y1=y+1}
+ // a metros "de hoja" en cm enteros
+ const res=[];for(const r of out){const w=(r.x1-r.x0)*c/pxm,h=(r.y1-r.y0)*c/pxm;if(w*h<0.004||Math.max(w,h)<minL)continue;const [x0,y0]=toM(r.x0*c,r.y0*c);res.push([Math.round(x0*100),Math.round(y0*100),Math.round(w*100),Math.round(h*100)])}
+ return res}
 /* ---------- recintos por rayos ---------- */
 function castRoom(mask,w,h,cx,cy,pxPerM){const A=castRoom1(mask,w,h,cx,cy,pxPerM);if(!mask.alt)return A;const B=castRoom1(mask.alt,w,h,cx,cy,pxPerM);
  if(!A)return B;if(!B)return A;if(A.open&&!B.open)return B;if(B.open&&!A.open)return A;const ar=r=>(r.x1-r.x0)*(r.y1-r.y0);return ar(A)>=ar(B)?A:B}
@@ -128,8 +138,11 @@ async function thumbOf(pl){const pad=Math.max(40,0.25*Math.max(pl.bb[2]-pl.bb[0]
 
 /* ---------- 2. construir una planta ---------- */
 async function buildPlanta(pl,step){const sh=pl.sheet,ptm=PT_M/pl.D;const R=Math.max(0.3,Math.min(3,42/ptm)),pxm=R*ptm;
- const sz=Math.max(pl.bb[2]-pl.bb[0],pl.bb[3]-pl.bb[1]),pad=Math.max(4*ptm,0.08*sz);
- const org=[Math.max(0,pl.bb[0]-pad),Math.max(0,pl.bb[1]-pad)],end=[Math.min(sh.W,pl.bb[2]+pad),Math.min(sh.H,pl.bb[3]+pad)];
+ const sz=Math.max(pl.bb[2]-pl.bb[0],pl.bb[3]-pl.bb[1]),pad=Math.max(6*ptm,0.12*sz);
+ let bx=[pl.bb[0]-pad,pl.bb[1]-pad,pl.bb[2]+pad,pl.bb[3]+pad];
+ // AutoCAD: el plano llega hasta donde llegan los muros conectados al edificio (no solo hasta los nombres)
+ if(sh.wallExtent){const e=sh.wallExtent([pl.bb[0]-0.6*sz,pl.bb[1]-0.6*sz,pl.bb[2]+0.6*sz,pl.bb[3]+0.6*sz]);if(e)bx=[Math.min(bx[0],e[0]-2*ptm),Math.min(bx[1],e[1]-2*ptm),Math.max(bx[2],e[2]+2*ptm),Math.max(bx[3],e[3]+2*ptm)]}
+ const org=[Math.max(0,bx[0]),Math.max(0,bx[1])],end=[Math.min(sh.W,bx[2]),Math.min(sh.H,bx[3])];
  const W=Math.round((end[0]-org[0])*R),H=Math.round((end[1]-org[1])*R);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);
  step&&step(`Dibujando ${pl.name}…`);await sh.render(x,org,R);
  const texts=pl.T.filter(t=>t.bb[2]>org[0]&&t.bb[0]<end[0]&&t.bb[3]>org[1]&&t.bb[1]<end[1]);
@@ -153,7 +166,12 @@ async function buildPlanta(pl,step){const sh=pl.sheet,ptm=PT_M/pl.D;const R=Math
  const front=texts.filter(t=>/(ANTEJARD|ACCESO|LINEA OFICIAL|CALLE|VEREDA|ENTRADA|INGRESO|AV\.|AVENIDA)/.test(t.n)).map(ptM);
  // fondo
  let bgc=c;const maxS=4096;if(Math.max(W,H)>maxS){const f=maxS/Math.max(W,H);bgc=document.createElement('canvas');bgc.width=Math.round(W*f);bgc.height=Math.round(H*f);bgc.getContext('2d').drawImage(c,0,0,bgc.width,bgc.height)}
- return {pl,rooms,given:giv,front,shafts:pl.shafts.map(ptM),warns,bg:{src:bgc.toDataURL('image/jpeg',0.7),pxPerM:pxm*bgc.width/W,ox:org[0]/ptm,oy:org[1]/ptm,op:0.55,show:true},sheetKey:sh.file+'#'+sh.pn,sheetW:sh.W/ptm,sheetH:sh.H/ptm,D:pl.D}}
+ // muros del plano como rectángulos (para el 3D): celdas de 5 cm unidas en filas y columnas
+ let walls=maskRects(mask,W,H,pxm,toM,sh.kind==='cad'?0.25:0.45);
+ // PDF: solo muros junto al edificio (fuera de él suele haber cotas, ejes y cuadros)
+ if(sh.kind!=='cad'&&rooms.length){const m=3,ex=[Math.min(...rooms.map(r=>r.x0))-m,Math.min(...rooms.map(r=>r.y0))-m,Math.max(...rooms.map(r=>r.x1))+m,Math.max(...rooms.map(r=>r.y1))+m].map(v=>v*100);
+  walls=walls.filter(w=>w[0]+w[2]>ex[0]&&w[0]<ex[2]&&w[1]+w[3]>ex[1]&&w[1]<ex[3])}
+ return {pl,rooms,walls,given:giv,front,shafts:pl.shafts.map(ptM),warns,bg:{src:bgc.toDataURL('image/jpeg',0.7),pxPerM:pxm*bgc.width/W,ox:org[0]/ptm,oy:org[1]/ptm,op:0.55,show:true},sheetKey:sh.file+'#'+sh.pn,sheetW:sh.W/ptm,sheetH:sh.H/ptm,D:pl.D}}
 
 /* ---------- 3. aparatos propuestos ---------- */
 function defaultFixtures(rooms,given,state){const out=[];const put=(r,type,u,v)=>{const W=r.x1-r.x0,H=r.y1-r.y0,vert=H>=W,L=vert?H:W,Wd=vert?W:H;u=Math.max(0.3,Math.min(L-0.3,u<0?L+u:u));v=Math.max(0.25,Math.min(Wd-0.25,v<0?Wd+v:v));
@@ -198,15 +216,15 @@ function assembleProject(built,opts,base){const P=base||{id:uid('p'),nombre:opts
  // pisos tipo: plantas con el mismo conjunto de recintos → copiar geometría exacta
  const sigOf=b=>b.rooms.map(r=>r.type).sort().join(',');const typical={};
  sorted.forEach((b,i)=>{const [ox,oy]=(common&&offs.get(b))||minOf(b);const sh=r=>{r.x0=+(r.x0-ox).toFixed(2);r.x1=+(r.x1-ox).toFixed(2);r.y0=+(r.y0-oy).toFixed(2);r.y1=+(r.y1-oy).toFixed(2);r.lx-=ox;r.ly-=oy};
-  b.rooms.forEach(sh);b.given.forEach(f=>{f.x=+(f.x-ox).toFixed(2);f.y=+(f.y-oy).toFixed(2)});b.front=b.front.map(p=>[p[0]-ox,p[1]-oy]);b.shafts=b.shafts.map(p=>[p[0]-ox,p[1]-oy]);b.bg.ox-=ox;b.bg.oy-=oy;
+  b.rooms.forEach(sh);b.given.forEach(f=>{f.x=+(f.x-ox).toFixed(2);f.y=+(f.y-oy).toFixed(2)});b.front=b.front.map(p=>[p[0]-ox,p[1]-oy]);b.shafts=b.shafts.map(p=>[p[0]-ox,p[1]-oy]);b.bg.ox-=ox;b.bg.oy-=oy;if(b.walls)b.walls=b.walls.map(w=>[w[0]-Math.round(ox*100),w[1]-Math.round(oy*100),w[2],w[3]]);
   const near=(p,q)=>{if(Math.abs(p.rooms.length-q.rooms.length)>Math.max(2,0.04*p.rooms.length))return 0;let m=0;for(const r of p.rooms)if(q.rooms.some(z=>z.type===r.type&&Math.abs(z.lx-r.lx)<0.5&&Math.abs(z.ly-r.ly)<0.5))m++;return m/Math.max(p.rooms.length,q.rooms.length)};
   const prev=b.rooms.length>=6?Object.values(typical).find(p=>near(p,b)>=0.85):null;
-  if(!prev)typical[b.sheetKey+'|'+i]=b;else{b.typicalOf=prev;b.rooms=prev.rooms.map(r=>({...r,id:uid('r')}));b.given=prev.given.map(f=>({...f,id:uid('f')}))}});
+  if(!prev)typical[b.sheetKey+'|'+i]=b;else{b.typicalOf=prev;b.rooms=prev.rooms.map(r=>({...r,id:uid('r')}));if(prev.walls)b.walls=prev.walls;b.given=prev.given.map(f=>({...f,id:uid('f')}))}});
  let idx=P.levels.length;const existingNums=new Set(P.levels.map(l=>l.num).filter(n=>n!=null));
  sorted.forEach(b=>b.rooms.forEach(r=>{delete r.lx;delete r.ly}));let maxN=Math.max(0,...P.levels.map(l=>l.num??0),...sorted.map(b=>b.pl.num??0));const addLv=[];sorted.forEach((b,i)=>{const num=b.pl.num??(++maxN);let elev=num>=1?(num-1)*ftf:num*ftf;if(opts.elevBase!=null)elev=opts.elevBase+i*ftf;
   const fx=b.typicalOf&&b.typicalOf.fxDone?b.typicalOf.fxDone.map(f=>({...f,id:uid('f')})):b.given.concat(defaultFixtures(b.rooms,b.given,st));if(!b.typicalOf)b.fxDone=fx;
   const name=b.pl.name+(existingNums.has(num)?' (2)':'');
-  const L={id:uid('l'),name,num,elev:+elev.toFixed(2),h:hl,rooms:b.rooms,fixtures:fx,openings:[],stairs:[],bg:b.bg,src:{sheet:b.sheetKey,D:b.D},typical:b.typicalOf?b.typicalOf.pl.name:null};
+  const L={id:uid('l'),name,num,elev:+elev.toFixed(2),h:hl,rooms:b.rooms,fixtures:fx,openings:[],walls3d:b.walls&&b.walls.length?b.walls:undefined,stairs:[],bg:b.bg,src:{sheet:b.sheetKey,D:b.D},typical:b.typicalOf?b.typicalOf.pl.name:null};
   P.levels.push(L);addLv.push(L)});
  // puntos (solo si faltan)
  const lv=P.levels.slice().sort((a,b)=>a.elev-b.elev);const ground=lv.find(l=>l.elev>=-0.01)||lv[0];const gB=sorted.find(b=>P.levels.find(l=>l.rooms===b.rooms)===ground);

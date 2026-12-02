@@ -109,7 +109,8 @@ function cadSheet(file,model){const all=[];model.lines.forEach(l=>{for(let k=0;k
    fills.forEach((f,i)=>{if(mask&&!keepF[i])return;ctx.beginPath();ctx.moveTo(f[0],f[1]);for(let k=2;k<f.length;k+=2)ctx.lineTo(f[k],f[k+1]);ctx.closePath();ctx.fill()});
    if(!mask){ctx.font=`10px Arial`;ctx.textBaseline='middle';ctx.textAlign='center';for(const t of T){if(t.x<vx0||t.x>vx1||t.y<vy0||t.y>vy1)continue;ctx.save();ctx.translate(t.x,t.y);ctx.rotate(Math.atan2(t.dy,t.dx));ctx.scale(t.h/10,t.h/10);ctx.fillText(t.s,0,0);ctx.restore()}}
    ctx.restore()};
- return {file:file.name,kind:'cad',layers,wallLayers:useWall,pn:1,npages:1,W,H,T:mergeLines(T),fixedD:50,unitInfo:model.unitCode?`unidades del archivo (código ${model.unitCode})`:'unidades estimadas',
+ const wallExtent=bb=>{let a=[1e18,1e18,-1e18,-1e18],n=0;lines.forEach((l,i)=>{if(!keepL[i])return;for(let k=0;k<l.length;k+=2){const x=l[k],y=l[k+1];if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])continue;if(x<a[0])a[0]=x;if(y<a[1])a[1]=y;if(x>a[2])a[2]=x;if(y>a[3])a[3]=y;n++}});return n>20?a:null};
+ return {file:file.name,kind:'cad',layers,wallLayers:useWall,wallExtent,pn:1,npages:1,W,H,T:mergeLines(T),fixedD:50,unitInfo:model.unitCode?`unidades del archivo (código ${model.unitCode})`:'unidades estimadas',
   render:(ctx,org,R)=>draw(ctx,org,R,false),renderMask:(ctx,org,R)=>draw(ctx,org,R,true)}}
 async function dxfSheets(file){const txt=await file.text();if(!/SECTION/.test(txt.slice(0,4000))&&!/ENTITIES/.test(txt))throw new Error('No parece un DXF de texto (los DXF binarios no son compatibles).');return [cadSheet(file,dxfModel(txt))]}
 async function dwgSheets(file){const buf=await file.arrayBuffer();return [cadSheet(file,await dwgModel(buf))]}

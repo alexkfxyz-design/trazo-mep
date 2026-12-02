@@ -61,7 +61,11 @@ function setNorm(id){if(!ST.P)return;ST.P.normId=id;$('#normSel').value=id;markD
  if(ST.view==='normas')renderNormas()}
 
 /* ---------- proyecto ---------- */
-function setProject(P){ST.P=P;ST.R=null;ST.prevR=null;ST.stale=false;ST.sel=null;ST.lv=P.levels[0]&&P.levels[0].id;ST.imgs={};
+// muros 3D: se guardan compactos (base 36) y los pisos tipo apuntan al primero igual
+function packWalls(P){const seen=new Map();P.levels.forEach(l=>{const w=l.walls3d;if(!Array.isArray(w))return;const k=w.length+':'+w.slice(0,6).join(',')+':'+w.slice(-3).join(',');const ref=seen.get(k);if(ref&&JSON.stringify(ref.w)===JSON.stringify(w)){l.walls3d={ref:ref.id};return}seen.set(k,{id:l.id,w});l.walls3d=w.map(r=>r.map(v=>v.toString(36)).join(',')).join(';')})}
+function unpackWalls(P){const byId={};P.levels.forEach(l=>{if(typeof l.walls3d==='string')l.walls3d=l.walls3d?l.walls3d.split(';').map(r=>r.split(',').map(v=>parseInt(v,36))):[];byId[l.id]=l});
+ P.levels.forEach(l=>{if(l.walls3d&&l.walls3d.ref){const s=byId[l.walls3d.ref];l.walls3d=s&&Array.isArray(s.walls3d)?s.walls3d:undefined}})}
+function setProject(P){unpackWalls(P);ST.P=P;ST.R=null;ST.prevR=null;ST.stale=false;ST.sel=null;ST.lv=P.levels[0]&&P.levels[0].id;ST.imgs={};
  $('#pname').value=P.nombre||'';$('#ploc').value=P.ubicacion||'';renderNormSel();updateStale();renderLevels();renderSide();fitView();drawEd();updateBadges();
  LS.set('trazo.last',P.id);$('#saveSt').textContent=P.example?'ejemplo':'';}
 function newProject(){return {id:uid('p'),nombre:'Proyecto nuevo',ubicacion:'',normId:ST.P?ST.P.normId:'pe-rne',params:{presion:18,f_acc:1.2},points:{},levels:[{id:uid('l'),name:'Piso 1',elev:0,h:2.5,rooms:[],fixtures:[]}]}}
@@ -70,7 +74,7 @@ function updateStale(){$('#stale').hidden=!(ST.R&&ST.stale)}
 $('#pname').addEventListener('input',e=>{ST.P.nombre=e.target.value;markDirty()});
 $('#ploc').addEventListener('input',e=>{ST.P.ubicacion=e.target.value;markDirty()});
 $('#btnSave').addEventListener('click',saveProject);
-async function saveProject(){const P=clone(ST.P);delete P.example;
+async function saveProject(){const P=clone(ST.P);delete P.example;packWalls(P);
  // fondos: subir a assets si es posible
  for(const l of P.levels){if(!l.bg||!l.bg.src||l.bg.src.startsWith('builtin:')||!l.bg.src.startsWith('data:'))continue;
   if(CLD()){try{toast('Subiendo el plano de fondo…',8000);const small=await shrinkImage(l.bg.src,3000,0.72);const key=await CLD().saveBg(P.id,l.id,small);const live=ST.P.levels.find(x=>x.id===l.id);const im=ST.imgs[live.bg.src];live.bg.src='cloud:'+key;l.bg.src='cloud:'+key;if(im)ST.imgs['cloud:'+key]=im;continue}catch(e){toast('No se pudo subir el fondo: '+e.message,6000)}}

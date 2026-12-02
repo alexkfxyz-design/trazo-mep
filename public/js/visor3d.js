@@ -1,6 +1,6 @@
 /* ---------- 3D ---------- */
 const V3={};const LEG3={};Object.keys(NETS).forEach(k=>LEG3[k]=true);const LEGLV={};
-const VOPT={walls:'cut',explode:null,roof:false,labels:true,plan:true,ground:true,cut:1.15};
+const VOPT={wsrc:'plan',walls:'cut',explode:null,roof:false,labels:true,plan:true,ground:true,cut:1.15};
 async function show3D(rebuild){const R=ST.R;$('#msg3').hidden=!!(R&&!R.error);if(!R||R.error){renderSide3();return}
  try{if(!window.THREE)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')}catch(e){$('#msg3').hidden=false;$('#msg3').textContent='No se pudo cargar el motor 3D. Revisa la conexión y recarga.';return}
  if(VOPT.explode===null||V3.expFor!==ST.P.id){VOPT.explode=ST.P.levels.length>4?0:ST.P.levels.length>1?2.2:0;V3.expFor=ST.P.id;V3.solo=null}
@@ -119,6 +119,8 @@ function buildWalls(l){const L=V3.lv[l.id],g=L.walls,mats=M3(),c=V3.c;disposeGro
  const cut=VOPT.walls==='cut',top=cut?Math.min(VOPT.cut,l.h):l.h,E=l.elev;const side=cut?mats.wall:mats.wallT,cap=cut?mats.wallCap:mats.wallTCap;const ms=[side,side,cap,cap,side,side];
  const add=(b,z0,z1)=>{if(z1-z0<0.01)return;const geo=new THREE.BoxGeometry(b[2]-b[0],z1-z0,b[3]-b[1]);const m=new THREE.Mesh(geo,ms);m.position.set((b[0]+b[2])/2-c[0],E+(z0+z1)/2,(b[1]+b[3])/2-c[1]);g.add(m);
   if(!cut){const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),mats.edge);e.position.copy(m.position);g.add(e)}};
+ // muros reales del plano importado (todos, también los de recintos sin nombre); si no hay, los de los ambientes
+ if(l.walls3d&&l.walls3d.length&&VOPT.wsrc==='plan'){for(const w of l.walls3d)add([w[0]/100,w[1]/100,(w[0]+w[2])/100,(w[1]+w[3])/100],0,top);mergeStatic(g);return}
  const wm=wallModel(l);wm.full.forEach(b=>add(b,0,top));
  wm.ops.forEach(({o,boxes})=>{const s=o.sill||0,h=o.h||2.0;boxes.forEach(b=>{
   if(o.type==='ventana'){add(b,0,Math.min(s,top));if(top>s+h)add(b,s+h,top);const g0=s,g1=Math.min(s+h,top);if(g1>g0){const horiz=(b[2]-b[0])>=(b[3]-b[1]);const gb=horiz?[b[0],(b[1]+b[3])/2-0.01,b[2],(b[1]+b[3])/2+0.01]:[(b[0]+b[2])/2-0.01,b[1],(b[0]+b[2])/2+0.01,b[3]];const gm=new THREE.Mesh(new THREE.BoxGeometry(gb[2]-gb[0],g1-g0,gb[3]-gb[1]),mats.glass);gm.position.set((gb[0]+gb[2])/2-c[0],E+(g0+g1)/2,(gb[1]+gb[3])/2-c[1]);g.add(gm)}}
@@ -166,6 +168,7 @@ function renderSide3(phase){const R=ST.R,P=ST.P;const leg=$('#legend3');
  if(!phase)phase=V3.phase||'final';V3.phase=phase;const nf=(R.first||[]).length;const multi=P.levels.length>1;
  $('#side3').innerHTML=`<div class="card"><h3>Vista</h3>
   <div class="f"><span class="hint">Muros</span><div class="chips">${[['cut','Cortados a 1.15 m'],['full','Completos'],['none','Ocultos']].map(([k,n])=>`<button class="chip" type="button" data-v3w="${k}" aria-pressed="${VOPT.walls===k}">${n}</button>`).join('')}</div></div>
+  ${P.levels.some(l=>l.walls3d&&l.walls3d.length)?`<div class="f"><span class="hint">Muros desde</span><div class="chips">${[['plan','Plano importado'],['rooms','Ambientes']].map(([k,n])=>`<button class="chip" type="button" data-v3ws="${k}" aria-pressed="${VOPT.wsrc===k}">${n}</button>`).join('')}</div><span class="hint">"Plano importado" levanta todos los muros detectados en el plano; "Ambientes" solo los de los recintos dibujados (refleja tus ediciones).</span></div>`:''}
   ${P.levels.length>2?`<label class="f">Niveles visibles<select data-v3lv><option value="">Todos (${P.levels.length})</option>${lvOrder().map(l=>`<option value="${l.id}"${V3.solo===l.id?' selected':''}>Solo ${esc(l.name)}</option>`).join('')}</select></label>`:''}
   ${multi?`<label class="f">Separación entre pisos (vista explotada): <b class="mono">${fmt(VOPT.explode,1)} m</b><input type="range" min="0" max="5" step="0.1" value="${VOPT.explode}" data-v3x></label>`:''}
   <div class="row"><label class="chk"><input type="checkbox" data-v3o="labels"${VOPT.labels?' checked':''}> Nombres</label><label class="chk"><input type="checkbox" data-v3o="plan"${VOPT.plan?' checked':''}> Plano en el piso</label><label class="chk"><input type="checkbox" data-v3o="roof"${VOPT.roof?' checked':''}> Techo</label><label class="chk"><input type="checkbox" data-v3o="ground"${VOPT.ground?' checked':''}> Terreno</label><label class="chk"><input type="checkbox" data-v3o="ghost"${VOPT.ghost?' checked':''}> Losas transparentes</label></div>
@@ -177,7 +180,8 @@ function renderSide3(phase){const R=ST.R,P=ST.P;const leg=$('#legend3');
   <div class="card"><h3>Resultado · ${esc(normById(R.norm).nombre)}</h3>${SYS.map(s=>{const ck=R.checks.filter(c=>c.sys===s.key),f=ck.filter(c=>c.st==='fail').length,w=ck.filter(c=>c.st==='warn').length;return `<div class="sumr"><span class="sw" style="background:var(${SYS_COL[s.key]})"></span><div><b>${s.short}</b><small>${esc(R.stats[s.key][0])}</small><small>${esc(R.stats[s.key][1])}</small></div><span class="pillst ${f?'bad':w?'warn':'ok'}">${f?f+' ✕':w?w+' !':'✓ '+ck.length}</span></div>`}).join('')}
   <div class="row"><button class="btn sm" type="button" onclick="showView('verif')">Ver verificaciones</button><button class="btn sm" type="button" onclick="showView('metrados')">Ver metrados</button></div></div>`}
 $('#legend3').addEventListener('click',e=>{const b=e.target.closest('[data-l3],[data-lv3]');if(!b)return;if(b.dataset.l3){LEG3[b.dataset.l3]=!LEG3[b.dataset.l3];b.setAttribute('aria-pressed',String(LEG3[b.dataset.l3]))}else{const id=b.dataset.lv3;LEGLV[id]=LEGLV[id]===false;b.setAttribute('aria-pressed',String(LEGLV[id]))}if(V3.lv)applyView()});
-$('#side3').addEventListener('click',e=>{const b=e.target.closest('[data-v3w],[data-v3c],[data-v3png],[data-v3only]');if(!b||!V3.lv)return;
+$('#side3').addEventListener('click',e=>{const b=e.target.closest('[data-v3ws],[data-v3w],[data-v3c],[data-v3png],[data-v3only]');if(!b||!V3.lv)return;
+ if(b.dataset.v3ws){VOPT.wsrc=b.dataset.v3ws;Object.values(V3.lv).forEach(L=>buildWalls(L.l));$$('[data-v3ws]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.v3ws===VOPT.wsrc)))}
  if(b.dataset.v3w){VOPT.walls=b.dataset.v3w;Object.values(V3.lv).forEach(L=>buildWalls(L.l));$$('[data-v3w]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.v3w===VOPT.walls)))}
  if(b.dataset.v3c)frame3(b.dataset.v3c);
  if(b.dataset.v3only){const o=b.dataset.v3only;Object.keys(LEG3).forEach(k=>LEG3[k]=o==='all'||(o==='drain'?(k==='drain'||k==='dvent'):(k==='cold'||k==='hot')));if(o==='drain'){VOPT.ghost=true;applyGhost()}applyView();renderSide3()}

@@ -59,7 +59,10 @@ function dxfModel(txt){const D=parseDxf(txt);const out={lines:[],fills:[],texts:
 
 /* ---------- DWG (LibreDWG en WebAssembly) ---------- */
 let DWGMOD=null;
-async function dwgModel(buf){if(!DWGMOD){try{const m=await import(DWG_LIB+'/dist/libredwg-web.js');DWGMOD={m,lib:await m.LibreDwg.create(DWG_LIB+'/wasm/')}}catch(e){throw new Error('No se pudo cargar el lector de DWG ('+e.message+'). Guarda el archivo como DXF o PDF desde AutoCAD e impórtalo.')}}
+// el lector DWG se busca primero en el mismo sitio (Firebase: /vendor/libredwg) y si no, en jsDelivr
+async function dwgModel(buf){if(!DWGMOD){const bases=[];try{const loc=new URL('vendor/libredwg',document.baseURI).href;if(/^https?:/.test(loc))bases.push(loc)}catch(e){}bases.push(DWG_LIB);let err=null;
+  for(const base of bases){try{const m=await import(base+'/dist/libredwg-web.js');DWGMOD={m,lib:await m.LibreDwg.create(base+'/wasm')};break}catch(e){err=e;DWGMOD=null}}
+  if(!DWGMOD)throw new Error('No se pudo cargar el lector de DWG ('+(err&&err.message||err)+'). Guarda el archivo como DXF o PDF desde AutoCAD e impórtalo.')}
  const {m,lib}=DWGMOD;const dwg=lib.dwg_read_data(buf,m.Dwg_File_Type.DWG);if(!dwg)throw new Error('El archivo DWG no se pudo leer (versión no soportada o archivo dañado).');const db=lib.convert(dwg);try{lib.dwg_free(dwg)}catch(e){}
  const blocks={};(db.tables.BLOCK_RECORD.entries||[]).forEach(b=>{blocks[b.name]={base:[(b.basePoint||{}).x||0,(b.basePoint||{}).y||0],ents:b.entities||[]}});
  const out={lines:[],fills:[],texts:[],ll:[],fl:[]};let CUR='0';const PL=a=>{out.lines.push(a);out.ll.push(CUR)},PF=a=>{out.fills.push(a);out.fl.push(CUR)};const P2=(M,p)=>m2ap(M,(p&&p.x)||0,(p&&p.y)||0);

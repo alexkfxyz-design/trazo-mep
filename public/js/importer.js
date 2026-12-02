@@ -96,7 +96,7 @@ function snapEdges(rooms){const vals=k=>rooms.flatMap(r=>k.map(q=>({r,q,v:r[q]})
 async function scanSheet(sh){const T=sh.T;
  const labels=[];T.forEach(t=>{const ty=roomTypeOf(t.n);if(!ty)return;let name=t.s;labels.push({t,type:ty,name:titleCase(name.replace(/\s+/g,' ')),x:t.x,y:t.y})});
  const shafts=T.filter(t=>/^(SHAFT|DUCTO)(?![A-Z])/.test(t.n)).map(t=>({x:t.x,y:t.y}));
- const titles=(()=>{let ts=T.filter(t=>TITLE_RX.test(t.n)&&TITLE_OK.test(t.n)&&!TITLE_NO.test(t.n)&&t.n.length<70&&t.h>=median(T.map(q=>q.h))*0.9);if(ts.some(t=>/PLANTA/.test(t.n)))ts=ts.filter(t=>/PLANTA/.test(t.n));return ts})();
+ const titles=(()=>{let ts=T.filter(t=>TITLE_RX.test(t.n)&&TITLE_OK.test(t.n)&&!TITLE_NO.test(t.n)&&t.n.length<70&&(sh.kind==='cad'||t.h>=median(T.map(q=>q.h))*0.9)&&!/=/.test(t.n));if(ts.some(t=>/PLANTA/.test(t.n)))ts=ts.filter(t=>/PLANTA/.test(t.n));return ts})();
  // "PLANTA DE ARQUITECTURA" + "NIVEL 2" en líneas separadas: completar con el texto de abajo
  titles.forEach(t=>{if(levelNumOf(t.s)===null){const nb=T.filter(o=>o!==t&&/NIVEL|PISO|SUBTERRANEO|SOTANO|TERRAZA/.test(o.n)&&Math.abs(o.bb[0]-t.bb[0])<t.h*4&&o.y>t.y&&o.y-t.y<t.h*3.5).sort((a,b)=>a.y-b.y)[0];if(nb){t.s2=nb.s}}});
  if(labels.length<2)return [];
@@ -264,7 +264,7 @@ function renderImportDialog(){const pls=IMPS.plantas,nOn=pls.filter(p=>p.on).len
    <input type="checkbox" data-ipon="${i}"${p.on?' checked':''} aria-label="Incluir">
    <img src="${p.thumb}" alt="" style="width:110px;height:70px;object-fit:contain;background:#fff;border-radius:4px;flex:none">
    <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1"><div class="row" style="gap:6px"><input type="text" data-ipname="${i}" value="${esc(p.name)}" style="flex:1;min-width:120px"><label class="hint">Nivel <input type="number" data-ipnum="${i}" value="${p.num??''}" style="width:64px"></label>
-    <label class="hint">Escala 1:<select data-ipd="${i}">${[...new Set([20,25,50,75,100,125,150,200,250,500,p.D])].sort((a,b)=>a-b).map(d=>`<option${d===p.D?' selected':''}>${d}</option>`).join('')}</select></label></div>
+    ${p.sheet&&p.sheet.kind==='cad'?`<span class="hint">AutoCAD: medidas reales${p.sheet.wallLayers?' · usa las capas de muros':''}</span>`:`<label class="hint">Escala 1:<select data-ipd="${i}">${[...new Set([20,25,50,75,100,125,150,200,250,500,p.D])].sort((a,b)=>a-b).map(d=>`<option${d===p.D?' selected':''}>${d}</option>`).join('')}</select></label>`}</div>
     <span class="hint mono">${esc(p.sheet.file)} · hoja ${p.sheet.pn} · ${p.labels.length} recintos${p.dup?' · posible duplicado':''}${p.minor?' · plano secundario (pocos recintos)':''}</span></div></div>`).join('')}</div>
   <div class="row"><label class="f">Destino<select id="impMode"><option value="new"${IMPS.mode==='new'?' selected':''}>Proyecto nuevo</option><option value="add"${IMPS.mode==='add'?' selected':''}>Agregar al proyecto actual</option></select></label>
    <label class="f">Piso a piso (m)<input type="number" id="impFtf" step="0.05" value="2.6" style="width:90px"></label><label class="f">Altura libre (m)<input type="number" id="impH" step="0.05" value="2.4" style="width:90px"></label></div>

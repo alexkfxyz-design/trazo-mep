@@ -152,7 +152,7 @@ function drawEd(){if(!ST.P||ST.view!=='plano')return;resizeEd();const l=curLv();
  // fondo
  if(ST.showBg&&l.bg&&l.bg.src&&l.bg.show!==false){const im=bgImg(l);if(im&&im.complete&&im.naturalWidth){const [sx,sy]=M2S(l.bg.ox,l.bg.oy);ctx.save();ctx.globalAlpha=l.bg.op??0.55;ctx.filter='invert(1) hue-rotate(180deg)';ctx.drawImage(im,sx,sy,im.naturalWidth/l.bg.pxPerM*k,im.naturalHeight/l.bg.pxPerM*k);ctx.restore()}}
  // ambientes
- l.rooms.forEach(r=>{const [ax,ay]=M2S(r.x0,r.y0),[bx,by]=M2S(r.x1,r.y1);const sel=ST.sel&&ST.sel.t==='room'&&ST.sel.id===r.id;
+ l.rooms.forEach(r=>{const [ax,ay]=M2S(r.x0,r.y0),[bx,by]=M2S(r.x1,r.y1);const sel=isSel({t:'room',id:r.id});
   ctx.fillStyle=`rgba(${ROOM_FILL[r.type]||'129,144,160'},${sel?.2:.09})`;ctx.fillRect(ax,ay,bx-ax,by-ay);ctx.strokeStyle=sel?css('--brand'):'rgba(205,218,230,.75)';ctx.lineWidth=(sel?2.2:1.6)*DPR;ctx.strokeRect(ax,ay,bx-ax,by-ay);
   const fs=Math.max(9,Math.min(13,k/DPR*0.32))*DPR;if((bx-ax)>40*DPR&&(by-ay)>22*DPR){ctx.fillStyle='rgba(219,228,236,.9)';ctx.font=`600 ${fs}px "IBM Plex Sans",sans-serif`;ctx.textAlign='center';ctx.fillText(r.name,(ax+bx)/2,(ay+by)/2-fs*0.2);
    ctx.fillStyle='rgba(129,144,160,.95)';ctx.font=`${fs*0.85}px "IBM Plex Mono",monospace`;ctx.fillText(`${fmt((r.x1-r.x0)*(r.y1-r.y0),1)} m²`,(ax+bx)/2,(ay+by)/2+fs*1.0)}
@@ -175,10 +175,7 @@ function drawEd(){if(!ST.P||ST.view!=='plano')return;resizeEd();const l=curLv();
   ctx.restore()}
  // aparatos
  const fsz=Math.max(7,Math.min(14,k/DPR*0.22))*DPR;
- l.fixtures.forEach(f=>{const [x,y]=M2S(f.x,f.y);const sel=ST.sel&&ST.sel.t==='fx'&&ST.sel.id===f.id;const s=fsz*1.1;
-  ctx.fillStyle='rgba(13,20,27,.9)';ctx.strokeStyle=sel?css('--brand'):FX_COL[f.type]||'#cfd8e1';ctx.lineWidth=(sel?2.2:1.4)*DPR;
-  ctx.beginPath();if(f.type==='terma'||f.type==='extractor'||f.type==='lavadora')ctx.arc(x,y,s,0,7);else ctx.rect(x-s,y-s,2*s,2*s);ctx.fill();ctx.stroke();
-  ctx.fillStyle=FX_COL[f.type]||'#cfd8e1';ctx.font=`600 ${fsz*0.8}px "IBM Plex Mono",monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(FX[f.type].ab,x,y+0.5);ctx.textBaseline='alphabetic'});
+ l.fixtures.forEach(f=>drawFixture(f,isSel({t:'fx',id:f.id}),k));
  // puntos
  for(const [kk,p] of ptList(l)){const isD=kk==='ducto'||kk.startsWith('sh:');const [x,y]=M2S(p.x,p.y);const s=fsz*1.15;const sel=ST.sel&&ST.sel.t==='pt'&&ST.sel.id===kk;
   ctx.fillStyle=css(PT_COL[isD?'ducto':kk]);ctx.strokeStyle=sel?css('--brand'):'#0b1016';ctx.lineWidth=2*DPR;ctx.beginPath();
@@ -188,13 +185,15 @@ function drawEd(){if(!ST.P||ST.view!=='plano')return;resizeEd();const l=curLv();
  if(drag&&drag.mode==='new'&&drag.kind==='op'){const [ax,ay]=M2S(drag.x0,drag.y0);const horiz=Math.abs(drag.x1-drag.x0)>=Math.abs(drag.y1-drag.y0);const [bx,by]=M2S(horiz?drag.x1:drag.x0,horiz?drag.y0:drag.y1);ctx.strokeStyle=css('--brand');ctx.lineWidth=3*DPR;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke()}
  else if(drag&&drag.mode==='new'){const [ax,ay]=M2S(drag.x0,drag.y0),[bx,by]=M2S(drag.x1,drag.y1);ctx.setLineDash([6*DPR,4*DPR]);ctx.strokeStyle=css('--brand');ctx.lineWidth=2*DPR;ctx.strokeRect(ax,ay,bx-ax,by-ay);ctx.setLineDash([]);
   ctx.fillStyle=css('--brand');ctx.font=`${11*DPR}px "IBM Plex Mono",monospace`;ctx.fillText(`${fmt(Math.abs(drag.x1-drag.x0))} × ${fmt(Math.abs(drag.y1-drag.y0))} m`,Math.min(ax,bx),Math.min(ay,by)-6*DPR)}
- if(ST.cal&&ST.cal.pts.length){ctx.strokeStyle=css('--warn');ctx.fillStyle=css('--warn');ctx.lineWidth=2*DPR;const ps=ST.cal.pts.map(p=>M2S(...p));ps.forEach(([x,y])=>{ctx.beginPath();ctx.arc(x,y,5*DPR,0,7);ctx.fill()});if(ps.length===2){ctx.beginPath();ctx.moveTo(...ps[0]);ctx.lineTo(...ps[1]);ctx.stroke()}}}
+ if(ST.cal&&ST.cal.pts.length){ctx.strokeStyle=css('--warn');ctx.fillStyle=css('--warn');ctx.lineWidth=2*DPR;const ps=ST.cal.pts.map(p=>M2S(...p));ps.forEach(([x,y])=>{ctx.beginPath();ctx.arc(x,y,5*DPR,0,7);ctx.fill()});if(ps.length===2){ctx.beginPath();ctx.moveTo(...ps[0]);ctx.lineTo(...ps[1]);ctx.stroke()}}
+ drawEdExtra(l);drawMeasure()}
 
 /* interacción */
 let drag=null;const snap=v=>Math.round(v*20)/20;const pointers=new Map();let pinch=null;
 function hit(l,mx,my){const tol=Math.max(0.18,10*DPR/ST.cam.k);
  for(const [kk,p] of ptList(l)){if(Math.hypot(p.x-mx,p.y-my)<tol*1.3)return {t:'pt',id:kk}}
- for(let i=l.fixtures.length-1;i>=0;i--){const f=l.fixtures[i];if(Math.hypot(f.x-mx,f.y-my)<tol*1.3)return {t:'fx',id:f.id}}
+ for(let i=l.fixtures.length-1;i>=0;i--){const f=l.fixtures[i];if(fxHit(f,mx,my,tol))return {t:'fx',id:f.id}}
+ {const hx=hitExtra(l,mx,my,tol);if(hx)return hx}
  for(const o of (l.openings||[])){const dx=o.x1-o.x0,dy=o.y1-o.y0,L2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((mx-o.x0)*dx+(my-o.y0)*dy)/L2));if(Math.hypot(o.x0+t*dx-mx,o.y0+t*dy-my)<tol)return {t:'op',id:o.id}}
  for(const s of (l.stairs||[]))if(mx>=s.x0&&mx<=s.x1&&my>=s.y0&&my<=s.y1)return {t:'stair',id:s.id};
  for(let i=l.rooms.length-1;i>=0;i--){const r=l.rooms[i];if(mx>=r.x0&&mx<=r.x1&&my>=r.y0&&my<=r.y1)return {t:'room',id:r.id}}return null}
@@ -206,26 +205,30 @@ const evPos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*DP
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pointers.set(e.pointerId,evPos(e));
  if(pointers.size===2){const [a,b]=[...pointers.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),k:ST.cam.k,c:[(a[0]+b[0])/2,(a[1]+b[1])/2]};drag=null;return}
  const [sx,sy]=evPos(e),[mx,my]=S2M(sx,sy),l=curLv(),t=ST.tool;
- if(e.button===1||(t==='sel'&&e.altKey)){drag={mode:'pan',sx,sy,ox:ST.cam.ox,oy:ST.cam.oy};return}
- if(t==='room'||t==='stair'||t==='op'){drag={mode:'new',kind:t,x0:snap(mx),y0:snap(my),x1:snap(mx),y1:snap(my)};return}
- if(t==='fx'){const f={id:uid('f'),type:$('#fxType').value,x:snap(mx),y:snap(my)};l.fixtures.push(f);ST.sel={t:'fx',id:f.id};markDirty();renderSide();drawEd();return}
+ if(e.button===1||e.button===2||(t==='sel'&&e.altKey)||ST.space){drag={mode:'pan',sx,sy,ox:ST.cam.ox,oy:ST.cam.oy};return}
+ if(ST.cmd&&e.button===0){if(ST.cmd.step==='sel'){const h=hit(l,mx,my);if(h)selClick(h,{shiftKey:true});else drag={mode:'win',x0:mx,y0:my,x1:mx,y1:my,add:true};renderSide();drawEd();return}cmdClick(mx,my);return}
+ if(t==='room'||t==='stair'||t==='op'){const q=snapPt(mx,my);drag={mode:'new',kind:t,x0:q[0],y0:q[1],x1:q[0],y1:q[1]};return}
+ if(t==='fx'){const q=snapPt(mx,my);const f={id:uid('f'),type:$('#fxType').value,x:q[0],y:q[1]};if(ST.fxRot!=null)f.rot=ST.fxRot;else autoPlaceFx(l,f);l.fixtures.push(f);ST.multi=[];ST.sel={t:'fx',id:f.id};markDirty();renderSide();drawEd();return}
  if(t==='pt'){const k=$('#ptType').value;if(k==='ductoX'){const q={x:snap(mx),y:snap(my)};if(!ST.P.points.ducto){ST.P.points.ducto=q;ST.sel={t:'pt',id:'ducto'}}else{(ST.P.shafts=ST.P.shafts||[]).push(q);ST.sel={t:'pt',id:'sh:'+(ST.P.shafts.length-1)}}markDirty();renderSide();drawEd();return}ST.P.points[k]=k==='ducto'?{x:snap(mx),y:snap(my)}:{lv:l.id,x:snap(mx),y:snap(my)};ST.sel={t:'pt',id:k};markDirty();renderSide();drawEd();return}
- if(t==='del'){const h=hit(l,mx,my);if(h){delItem(h);}return}
+ if(t==='del'){const h=hit(l,mx,my);if(h){if(!delExtra(l,h))delItem(h);markDirty();drawEd()}return}
  if(t==='cal'){ST.cal.pts.push([mx,my]);if(ST.cal.pts.length>2)ST.cal.pts=[[mx,my]];renderSide();drawEd();return}
  if(t==='bg'){if(l.bg)drag={mode:'bg',mx,my,ox:l.bg.ox,oy:l.bg.oy};return}
  const c=cornerHit(l,sx,sy);if(c){drag={mode:'corner',...c};return}
- const h=hit(l,mx,my);ST.sel=h;renderSide();drawEd();
- if(h){const it=itemOf(l,h);drag={mode:'move',h,it,mx,my,orig:clone(it)}}
+ const h=hit(l,mx,my);selClick(h,e);renderSide();drawEd();
+ if(h&&!e.shiftKey){const it=itemOf2(l,h);drag={mode:'move',h,it,mx,my,orig:clone(it)};startMoveGroup(drag)}
+ else if(e.pointerType==='mouse')drag={mode:'win',x0:mx,y0:my,x1:mx,y1:my,add:e.shiftKey};
  else drag={mode:'pan',sx,sy,ox:ST.cam.ox,oy:ST.cam.oy}});
 cv.addEventListener('pointermove',e=>{const p=evPos(e);if(pointers.has(e.pointerId))pointers.set(e.pointerId,p);
  if(pinch&&pointers.size===2){const [a,b]=[...pointers.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const f=d/pinch.d;const [mx,my]=S2M(...pinch.c);ST.cam.k=Math.max(2,Math.min(600*DPR,pinch.k*f));ST.cam.ox=pinch.c[0]-mx*ST.cam.k;ST.cam.oy=pinch.c[1]-my*ST.cam.k;drawEd();return}
- const [mx,my]=S2M(...p);$('#coords').textContent=`x ${fmt(mx)} · y ${fmt(my)} m`;if(!drag)return;
+ const [mx,my]=S2M(...p);$('#coords').textContent=`x ${fmt(mx)} · y ${fmt(my)} m${ST.ortho?' · ORTO':''}${ST.osnap?' · REFENT':''}`;ST.cur=[mx,my];
+ if(ST.cmd&&!drag){const c=ST.cmd;const from=c.pts&&c.pts.length?c.pts[c.pts.length-1]:(c.base||c.p);ST.curSnap=c.step==='sel'?null:snapPt(mx,my,ST.ortho?from:null);drawEd();return}
+ if(!drag)return;
  if(drag.mode==='pan'){ST.cam.ox=drag.ox+p[0]-drag.sx;ST.cam.oy=drag.oy+p[1]-drag.sy}
- else if(drag.mode==='new'){drag.x1=snap(mx);drag.y1=snap(my)}
- else if(drag.mode==='corner'){drag.r[drag.a]=snap(mx);drag.r[drag.b]=snap(my);drag.moved=true}
+ else if(drag.mode==='new'){const q=snapPt(mx,my,ST.ortho?[drag.x0,drag.y0]:null);drag.x1=q[0];drag.y1=q[1]}
+ else if(drag.mode==='win'){drag.x1=mx;drag.y1=my}
+ else if(drag.mode==='corner'){const q=snapPt(mx,my);drag.r[drag.a]=q[0];drag.r[drag.b]=q[1];drag.moved=true}
  else if(drag.mode==='bg'){const l=curLv();l.bg.ox=drag.ox+mx-drag.mx;l.bg.oy=drag.oy+my-drag.my;drag.moved=true}
- else if(drag.mode==='move'){const dx=snap(mx-drag.mx),dy=snap(my-drag.my),o=drag.orig,it=drag.it;if(dx||dy)drag.moved=true;
-  if(drag.h.t==='room'||drag.h.t==='op'||drag.h.t==='stair'){it.x0=+(o.x0+dx).toFixed(2);it.x1=+(o.x1+dx).toFixed(2);it.y0=+(o.y0+dy).toFixed(2);it.y1=+(o.y1+dy).toFixed(2)}else{it.x=+(o.x+dx).toFixed(2);it.y=+(o.y+dy).toFixed(2)}}
+ else if(drag.mode==='move'){let dx=snap(mx-drag.mx),dy=snap(my-drag.my);if(ST.ortho){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0}if(dx||dy)drag.moved=true;moveSel(drag,dx,dy)}
  drawEd()});
 function endPtr(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(!drag)return;const l=curLv();
  if(drag.mode==='new'&&drag.kind==='op'){const dx=drag.x1-drag.x0,dy=drag.y1-drag.y0,horiz=Math.abs(dx)>=Math.abs(dy),len=Math.max(Math.abs(dx),Math.abs(dy));
@@ -238,12 +241,14 @@ function endPtr(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if
   if(x1-x0>=0.5&&y1-y0>=0.5){const s={id:uid('e'),x0,y0,x1,y1,steps:Math.max(6,Math.round(Math.max(x1-x0,y1-y0)/0.28)),dir:(y1-y0)>=(x1-x0)?'-y':'x'};(l.stairs=l.stairs||[]).push(s);ST.sel={t:'stair',id:s.id};markDirty()}}
  else if(drag.mode==='new'){const x0=Math.min(drag.x0,drag.x1),x1=Math.max(drag.x0,drag.x1),y0=Math.min(drag.y0,drag.y1),y1=Math.max(drag.y0,drag.y1);
   if(x1-x0>=0.4&&y1-y0>=0.4){const r={id:uid('r'),name:`Ambiente ${l.rooms.length+1}`,type:'dormitorio',x0,y0,x1,y1,ventana:true};l.rooms.push(r);ST.sel={t:'room',id:r.id};markDirty();toast('Ambiente creado. Define su nombre y tipo en el panel.')}}
+ else if(drag.mode==='win'){const l=curLv();const tiny=Math.abs(drag.x1-drag.x0)*ST.cam.k<4*DPR&&Math.abs(drag.y1-drag.y0)*ST.cam.k<4*DPR;
+  if(tiny){if(!drag.add){ST.sel=null;ST.multi=[]}}else{const got=inWindow(l,drag.x0,drag.y0,drag.x1,drag.y1,drag.x1<drag.x0);const base=drag.add?selection():[];const keys=new Set(base.map(hkey));got.forEach(h=>{if(!keys.has(hkey(h)))base.push(h)});ST.multi=base;ST.sel=base[0]||null}}
  else if(drag.moved){if(drag.mode==='corner'){const r=drag.r;if(r.x0>r.x1)[r.x0,r.x1]=[r.x1,r.x0];if(r.y0>r.y1)[r.y0,r.y1]=[r.y1,r.y0]}markDirty()}
  drag=null;renderSide();drawEd()}
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
 cv.addEventListener('wheel',e=>{e.preventDefault();const [sx,sy]=evPos(e);zoomAt(e.deltaY<0?1.12:1/1.12,sx,sy)},{passive:false});
-addEventListener('keydown',e=>{if(ST.view!=='plano'||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
- if((e.key==='Delete'||e.key==='Backspace')&&ST.sel){e.preventDefault();delItem(ST.sel)}if(e.key==='Escape'){ST.sel=null;setTool('sel')}});
+addEventListener('keydown',e=>{if(e.key===' '&&ST.view==='plano'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ST.space=true}});addEventListener('keyup',e=>{if(e.key===' ')ST.space=false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
 function delItem(h){const l=curLv();if(h.t==='room')l.rooms=l.rooms.filter(r=>r.id!==h.id);if(h.t==='fx')l.fixtures=l.fixtures.filter(f=>f.id!==h.id);if(h.t==='pt'){if(String(h.id).startsWith('sh:'))ST.P.shafts.splice(+h.id.slice(3),1);else{delete ST.P.points[h.id];if(h.id==='ducto'&&ST.P.shafts&&ST.P.shafts.length)ST.P.points.ducto=ST.P.shafts.shift()}}if(h.t==='op')l.openings=(l.openings||[]).filter(o=>o.id!==h.id);if(h.t==='stair')l.stairs=(l.stairs||[]).filter(o=>o.id!==h.id);ST.sel=null;markDirty();renderSide();drawEd()}
 
 /* panel lateral */
@@ -251,7 +256,7 @@ function renderSide(){if(!ST.P)return;const l=curLv(),P=ST.P,s=ST.sel;let h='';
  if(ST.tool==='cal'){const n=ST.cal?ST.cal.pts.length:0;const d=n===2?Math.hypot(ST.cal.pts[1][0]-ST.cal.pts[0][0],ST.cal.pts[1][1]-ST.cal.pts[0][1]):0;
   h+=`<div class="card"><h3>Calibrar escala del fondo</h3>${l.bg&&l.bg.src?`<p class="hint">${n<2?`Marca el punto ${n+1} de 2 sobre una cota conocida.`:`Distancia medida: <b class="mono">${fmt(d)} m</b>. Escribe la medida real.`}</p>
    ${n===2?`<label class="f">Distancia real (m)<input type="number" id="calD" step="0.01" min="0.1" value="${fmt(d).replace(',','')}"></label><div class="row"><button class="btn primary" data-side="calapply" type="button">Aplicar escala</button><button class="btn" data-side="calreset" type="button">Repetir</button></div>`:''}`:'<p class="hint">Primero sube un plano de fondo en este nivel.</p>'}</div>`}
- if(s){const it=itemOf(l,s);
+ const sl=selection();if(sl.length>1)h+=multiCard(l,sl);else if(s&&XT[s.t])h+=extraCard(l,s);else if(s){const it=itemOf(l,s);
   if(it){if(s.t==='room')h+=`<div class="card"><h3>Ambiente</h3><label class="f">Nombre<input type="text" data-f="name" value="${esc(it.name)}"></label>
    <label class="f">Tipo<select data-f="type">${Object.entries(ROOM_TYPES).map(([k,v])=>`<option value="${k}"${k===it.type?' selected':''}>${v}</option>`).join('')}</select></label>
    <label class="chk"><input type="checkbox" data-f="ventana"${it.ventana?' checked':''}> Tiene ventana / ventilación natural</label><label class="f">Altura de cielo propia (m, vacío = la del nivel)<input type="number" step="0.05" min="1.8" data-f="rh" value="${it.h??''}"></label>
@@ -262,7 +267,7 @@ function renderSide(){if(!ST.P)return;const l=curLv(),P=ST.P,s=ST.sel;let h='';
    <div class="g2"><label class="f">Ancho (m)<input type="number" step="0.05" min="0.3" data-f="ow" value="${fmt(Math.hypot(it.x1-it.x0,it.y1-it.y0)).replace(',','')}"></label><label class="f">Alto (m)<input type="number" step="0.05" min="0.3" data-f="oh" value="${it.h}"></label>${it.type==='ventana'?`<label class="f">Antepecho (m)<input type="number" step="0.05" min="0" data-f="sill" value="${it.sill}"></label>`:''}</div><button class="btn sm danger" data-side="del" type="button">Borrar vano</button></div>`;
    else if(s.t==='stair')h+=`<div class="card"><h3>Escalera</h3><div class="g2"><label class="f">Peldaños<input type="number" step="1" min="3" data-f="steps" value="${it.steps}"></label><label class="f">Sube hacia<select data-f="dir">${[['-y','arriba del plano'],['y','abajo del plano'],['x','la derecha'],['-x','la izquierda']].map(([k,v])=>`<option value="${k}"${k===it.dir?' selected':''}>${v}</option>`).join('')}</select></label></div><p class="hint">Sube hasta el nivel siguiente.</p><button class="btn sm danger" data-side="del" type="button">Borrar escalera</button></div>`;
    else if(s.t==='fx')h+=`<div class="card"><h3>Aparato</h3><label class="f">Tipo<select data-f="type">${Object.entries(FX).map(([k,v])=>`<option value="${k}"${k===it.type?' selected':''}>${v.n}</option>`).join('')}</select></label>
-   <div class="g2"><label class="f">X (m)<input type="number" step="0.05" data-f="x" value="${it.x}"></label><label class="f">Y (m)<input type="number" step="0.05" data-f="y" value="${it.y}"></label></div><p class="hint">${(roomOfPt(l,it.x,it.y)||{name:'Fuera de un ambiente'}).name}</p><button class="btn sm danger" data-side="del" type="button">Borrar aparato</button></div>`;
+   <div class="g2"><label class="f">X (m)<input type="number" step="0.05" data-f="x" value="${it.x}"></label><label class="f">Y (m)<input type="number" step="0.05" data-f="y" value="${it.y}"></label></div><label class="f">Giro<select data-f="rot">${[0,90,180,270].map(a=>`<option value="${a}"${a===(it.rot||0)?' selected':''}>${a}°</option>`).join('')}</select></label><p class="hint">${(roomOfPt(l,it.x,it.y)||{name:'Fuera de un ambiente'}).name} · tecla R para girar</p><button class="btn sm danger" data-side="del" type="button">Borrar aparato</button></div>`;
    else h+=`<div class="card"><h3>${ptName(s.id)}</h3><div class="g2"><label class="f">X (m)<input type="number" step="0.05" data-f="x" value="${it.x}"></label><label class="f">Y (m)<input type="number" step="0.05" data-f="y" value="${it.y}"></label></div>${s.id==='ducto'||String(s.id).startsWith('sh:')?`<p class="hint">El ducto vertical es común a todos los niveles: por él suben montantes de desagüe, agua, ventilación y alimentadores.${(ST.P.shafts||[]).length?` El proyecto tiene ${(ST.P.shafts||[]).length+1} ductos; cada aparato se conecta al más cercano.`:''}</p>`:''}<button class="btn sm danger" data-side="del" type="button">Quitar punto</button></div>`}}
  // requisitos
  const req=[['medidor','Medidor de agua'],['salida','Salida de desagüe'],['tablero','Tablero eléctrico']];if(P.levels.length>1)req.push(['ducto','Ducto vertical']);
@@ -272,7 +277,7 @@ function renderSide(){if(!ST.P)return;const l=curLv(),P=ST.P,s=ST.sel;let h='';
  // nivel
  h+=`<div class="card"><h3>Nivel · ${esc(l.name)}</h3><div class="g2"><label class="f">Nombre<input type="text" data-lvf="name" value="${esc(l.name)}"></label><label class="f">Nivel de piso (m)<input type="number" step="0.05" data-lvf="elev" value="${l.elev}"></label>
   <label class="f">Altura libre (m)<input type="number" step="0.05" min="2" data-lvf="h" value="${l.h}"></label></div>
-  <h4>Plano de fondo</h4><div class="row"><button class="btn sm primary" data-side="imp" type="button">Importar pisos (PDF, DXF, DWG)</button><button class="btn sm" data-side="upbg" type="button">Solo fondo</button>${l.bg&&l.bg.src?`<button class="btn sm" data-side="cal" type="button">Calibrar</button><button class="btn sm danger" data-side="rmbg" type="button">Quitar</button>`:''}</div>
+  <h4>Plano de fondo</h4><div class="row"><button class="btn sm primary" data-side="imp" type="button">Importar pisos (PDF, DXF, DWG, IFC)</button><button class="btn sm" data-side="upbg" type="button">Solo fondo</button>${l.bg&&l.bg.src?`<button class="btn sm" data-side="cal" type="button">Calibrar</button><button class="btn sm danger" data-side="rmbg" type="button">Quitar</button>`:''}</div>
   ${ST.pdf&&ST.pdf.lv===l.id&&ST.pdf.n>1?`<label class="f">Página del PDF<select data-side-sel="pdfpage">${Array.from({length:ST.pdf.n},(_,i)=>`<option value="${i+1}"${i+1===ST.pdf.page?' selected':''}>Página ${i+1}</option>`).join('')}</select></label>`:''}
   ${l.bg&&l.bg.src?`<label class="f">Opacidad<input type="range" min="0.1" max="1" step="0.05" data-bgop value="${l.bg.op??0.55}"></label>`:'<p class="hint">Sube la planta de este nivel, calíbrala con una cota y dibuja los ambientes encima.</p>'}
   ${l.bg&&l.bg.src?`<button class="btn sm" data-side="detect" type="button">✨ Detectar ambientes en este plano</button><p class="hint">Para imágenes o PDF escaneados: calibra la escala primero. La IA lee los nombres y la app mide los recintos hasta los muros.</p>`:''}
@@ -294,7 +299,8 @@ $('#side').addEventListener('input',e=>{const t=e.target,l=curLv(),s=ST.sel;
   if(f==='name')it.name=t.value;else if(f==='type'){it.type=t.value}else if(f==='ventana')it.ventana=t.checked;
   else if(f==='w'){const v=+t.value;if(v>0.2)it.x1=+(it.x0+v).toFixed(2)}else if(f==='h'){const v=+t.value;if(v>0.2)it.y1=+(it.y0+v).toFixed(2)}
   else if(f==='x0'){const w=it.x1-it.x0;it.x0=+t.value;it.x1=+(it.x0+w).toFixed(2)}else if(f==='y0'){const h=it.y1-it.y0;it.y0=+t.value;it.y1=+(it.y0+h).toFixed(2)}
-  else if(f==='x'||f==='y')it[f]=+t.value;markDirty();drawEd();if(t.tagName==='SELECT'||t.type==='checkbox')renderSide()}
+  else if(f==='x'||f==='y')it[f]=+t.value;else if(f==='rot')it.rot=+t.value;
+  if(s.t==='room'&&it.grp&&/^(name|type|ventana)$/.test(f))l.rooms.forEach(r=>{if(r.grp===it.grp&&r!==it)r[f]=it[f]});markDirty();drawEd();if(t.tagName==='SELECT'||t.type==='checkbox')renderSide()}
  if(t.dataset.lvf){const f=t.dataset.lvf;l[f]=f==='name'?t.value:+t.value;markDirty();if(f==='name')renderLevels()}
  if(t.dataset.pf){ST.P.params[t.dataset.pf]=+t.value;markDirty()}
  if(t.dataset.bgop!==undefined){l.bg.op=+t.value;drawEd()}});
@@ -302,7 +308,7 @@ $('#side').addEventListener('change',e=>{if(e.target.dataset.sideSel==='pdfpage'
 $('#side').addEventListener('click',e=>{const b=e.target.closest('[data-side],[data-pick]');if(!b)return;const l=curLv();
  if(b.dataset.pick){ST.sel={t:'room',id:b.dataset.pick};renderSide();drawEd();return}
  const a=b.dataset.side;
- if(a==='del'&&ST.sel)delItem(ST.sel);
+ if(a==='del'&&ST.sel){delSelection();return}
  if(a==='upbg')$('#fileBg').click();
  if(a==='imp'){IMPS.nextMode=ST.P.levels.some(x=>x.rooms.length)?'add':'new';$('#fileImport').click()}
  if(a==='detect')runDetect();

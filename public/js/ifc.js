@@ -1,0 +1,128 @@
+/* ================= Importación de modelos 3D (IFC de Revit, ArchiCAD…) ================= */
+// lee pisos, espacios (ambientes), muros, puertas, ventanas, escaleras y aparatos sanitarios; el modelo original se muestra en el 3D
+const IFC_LIB='https://cdn.jsdelivr.net/npm/web-ifc@0.0.79';let IFCAPI=null;
+async function ifcApi(){if(IFCAPI)return IFCAPI;const bases=[];try{const loc=new URL('vendor/web-ifc',document.baseURI).href;if(/^https?:/.test(loc))bases.push(loc)}catch(e){}bases.push(IFC_LIB);let err=null;
+ for(const b of bases){try{if(!window.WebIFC)await loadScript(b+'/web-ifc-api-iife.js');const api=new WebIFC.IfcAPI();api.SetWasmPath(b+'/',true);await api.Init();IFCAPI=api;return api}catch(e){err=e}}
+ throw new Error('No se pudo cargar el lector IFC ('+(err&&err.message||err)+')')}
+const IFC_FX=[[/(INODORO|EXCUSADO|W\.?C\b|TOILET|WATER ?CLOSET|SANITARIO)/,'wc'],[/(URINARIO|URINAL)/,'urinario'],[/(BIDET|BIDE)/,'bidet'],[/(LAVAMANOS|LAVATORIO|LAVABO|WASH ?HAND|LAVATORY|BASIN)/,'lav'],
+ [/(DUCHA|SHOWER)/,'ducha'],[/(TINA|BANERA|BATH ?TUB|BATHTUB|\bBATH\b)/,'tina'],[/(LAVAPLATOS|LAVAVAJILLA|FREGADERO|KITCHEN SINK|\bSINK\b)/,'lavaplatos'],[/(LAVADERO|LAUNDRY TUB|UTILITY SINK)/,'lavadero'],
+ [/(LAVADORA|WASHER|WASHING MACHINE)/,'lavadora'],[/(SECADORA|DRYER)/,'secadora'],[/(DISHWASHER)/,'lavavajillas'],[/(TERMA|TERMO|CALENTADOR|WATER HEATER|HEATER)/,'terma'],[/(CALEF)/,'calefont'],
+ [/(REFRIGERADOR|NEVERA|FRIDGE|REFRIGERATOR)/,'refrigerador'],[/(COCINA|ESTUFA|STOVE|COOKTOP|RANGE)/,'cocina'],[/(HORNO|OVEN)/,'horno'],[/(SUMIDERO|FLOOR DRAIN|DRAIN)/,'sumidero'],[/(EXTRACTOR|EXHAUST FAN)/,'extractor']];
+const IFC_PRE={TOILETPAN:'wc',WCSEAT:'wc',URINAL:'urinario',BIDET:'bidet',WASHHANDBASIN:'lav',SHOWER:'ducha',BATH:'tina',SINK:'lavaplatos',CISTERN:null,SANITARYFOUNTAIN:'bebedero'};
+async function ifcRead(file,onStep){const step=m=>onStep&&onStep(m);const api=await ifcApi();step('Abriendo el modelo…');const W=WebIFC;
+ const m=api.OpenModel(new Uint8Array(await file.arrayBuffer()),{COORDINATE_TO_ORIGIN:true});
+ const ids=t=>{try{const v=api.GetLineIDsWithType(m,t);const o=[];for(let i=0;i<v.size();i++)o.push(v.get(i));return o}catch(e){return []}};const L=id=>{try{return api.GetLine(m,id)}catch(e){return {}}};const V=x=>x&&x.value!==undefined?x.value:x;
+ const TN={};[['IFCWALL','wall'],['IFCWALLSTANDARDCASE','wall'],['IFCCURTAINWALL','wall'],['IFCDOOR','door'],['IFCWINDOW','window'],['IFCSPACE','space'],['IFCSLAB','slab'],['IFCROOF','roof'],['IFCSTAIR','stair'],['IFCSTAIRFLIGHT','stair'],
+  ['IFCSANITARYTERMINAL','san'],['IFCFLOWTERMINAL','term'],['IFCFURNISHINGELEMENT','furn'],['IFCFURNITURE','furn'],['IFCBUILDINGELEMENTPROXY','proxy'],['IFCELECTRICAPPLIANCE','app'],['IFCOPENINGELEMENT','opening'],['IFCCOLUMN','col'],['IFCBEAM','beam'],['IFCRAILING','rail'],['IFCSITE','site'],['IFCPLATE','plate'],['IFCMEMBER','member'],['IFCCOVERING','cover']]
+  .forEach(([k,v])=>{if(W[k]!==undefined)TN[W[k]]=v});
+ // pisos y pertenencia de cada elemento
+ const sts=ids(W.IFCBUILDINGSTOREY).map(id=>{const l=L(id);return {id,name:String(V(l.LongName)||V(l.Name)||'Nivel'),elevRaw:+V(l.Elevation)||0}});
+ const where=new Map();ids(W.IFCRELCONTAINEDINSPATIALSTRUCTURE).forEach(r=>{const l=L(r);const s=V(l.RelatingStructure);(l.RelatedElements||[]).forEach(e=>where.set(V(e),s))});
+ ids(W.IFCRELAGGREGATES).forEach(r=>{const l=L(r);const s=V(l.RelatingObject);(l.RelatedObjects||[]).forEach(e=>{if(!where.has(V(e)))where.set(V(e),s)})});
+ const stOf=id=>{let s=where.get(id),k=0;while(s!=null&&!sts.some(x=>x.id===s)&&k++<6)s=where.get(s);return sts.some(x=>x.id===s)?s:null};
+ // geometría
+ step('Leyendo la geometría…');const els=new Map(),ctx=[];let tris=0;const MAXT=2500000;
+ const handle=mesh=>{const id=mesh.expressID;const t=TN[api.GetLineType(m,id)]||'other';if(t==='opening')return;let e=els.get(id);if(!e){e={id,t,min:[1e9,1e9,1e9],max:[-1e9,-1e9,-1e9],xz:[]};els.set(id,e)}
+  const n=mesh.geometries.size();for(let i=0;i<n;i++){const pg=mesh.geometries.get(i);const g=api.GetGeometry(m,pg.geometryExpressID);const v=api.GetVertexArray(g.GetVertexData(),g.GetVertexDataSize()),ix=api.GetIndexArray(g.GetIndexData(),g.GetIndexDataSize());const M=pg.flatTransformation;
+   const nv=v.length/6,P=new Float32Array(nv*3),every=t==='wall'?1:Math.max(1,Math.ceil(nv/300));for(let k=0;k<nv;k++){const x=v[k*6],y=v[k*6+1],z=v[k*6+2];const X=M[0]*x+M[4]*y+M[8]*z+M[12],Y=M[1]*x+M[5]*y+M[9]*z+M[13],Z=M[2]*x+M[6]*y+M[10]*z+M[14];
+    P[k*3]=X;P[k*3+1]=Y;P[k*3+2]=Z;if(X<e.min[0])e.min[0]=X;if(Y<e.min[1])e.min[1]=Y;if(Z<e.min[2])e.min[2]=Z;if(X>e.max[0])e.max[0]=X;if(Y>e.max[1])e.max[1]=Y;if(Z>e.max[2])e.max[2]=Z;if(k%every===0)e.xz.push(X,Z,Y)}
+   if(t!=='space'&&tris+ix.length/3<MAXT){ctx.push({id,t,pos:P,idx:new Uint32Array(ix),col:[pg.color.x,pg.color.y,pg.color.z,pg.color.w]});tris+=ix.length/3}g.delete()}};
+ api.StreamAllMeshes(m,handle);
+ ids(W.IFCSPACE).forEach(id=>{try{handle(api.GetFlatMesh(m,id))}catch(e){}});
+ // nombres
+ const nameOf=id=>{const l=L(id);return [V(l.LongName),V(l.Name),V(l.ObjectType),V(l.Description)].filter(Boolean).join(' ')};
+ els.forEach(e=>{e.st=stOf(e.id);const l=L(e.id);e.name=nameOf(e.id);e.label=String(V(l.LongName)||V(l.Name)||'');e.pre=V(l.PredefinedType)});
+ api.CloseModel(m);return {sts,els,ctx,tris}}
+// muro → eje y espesor (rectángulo de área mínima por componentes principales)
+function wallSeg(e){const p=e.xz,n=p.length/3;if(n<4)return null;let mx=0,mz=0;for(let i=0;i<n;i++){mx+=p[i*3];mz+=p[i*3+1]}mx/=n;mz/=n;let a=0,b=0,c=0;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz;a+=dx*dx;b+=dx*dz;c+=dz*dz}
+ const ang=0.5*Math.atan2(2*b,a-c),ux=Math.cos(ang),uz=Math.sin(ang);let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz,u=dx*ux+dz*uz,v=-dx*uz+dz*ux;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
+ const len=u1-u0,t=v1-v0;if(len<0.1||t<0.02||t>1.2)return null;const cu=(u0+u1)/2,cv=(v0+v1)/2,cx=mx+cu*ux-cv*uz,cz=mz+cu*uz+cv*ux;
+ return {x1:cx-ux*len/2,y1:cz-uz*len/2,x2:cx+ux*len/2,y2:cz+uz*len/2,t,h:e.max[1]-e.min[1]}}
+// sin espacios IFC: ambientes por relleno entre muros
+function roomsFromWalls(walls,ops,bb){const C=0.1,nx=Math.ceil((bb[2]-bb[0])/C)+2,ny=Math.ceil((bb[3]-bb[1])/C)+2;if(nx*ny>9e6)return [];const g=new Uint8Array(nx*ny);
+ const seg=(x1,y1,x2,y2,t)=>{const L=Math.hypot(x2-x1,y2-y1),n=Math.ceil(L/(C/2))+1,r=Math.max(1,Math.round(t/2/C));for(let k=0;k<=n;k++){const x=x1+(x2-x1)*k/n,y=y1+(y2-y1)*k/n,i=Math.round((x-bb[0])/C)+1,j=Math.round((y-bb[1])/C)+1;for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){const ii=i+di,jj=j+dj;if(ii>=0&&jj>=0&&ii<nx&&jj<ny)g[jj*nx+ii]=1}}};
+ walls.forEach(w=>seg(w.x1,w.y1,w.x2,w.y2,Math.max(w.t,0.1)));ops.forEach(o=>seg(o.x0,o.y0,o.x1,o.y1,0.15));
+ const lab=new Int32Array(nx*ny).fill(-1),out=[];let id=0;const st=[];
+ for(let s=0;s<nx*ny;s++){if(g[s]||lab[s]>=0)continue;let touch=false,cnt=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;st.push(s);lab[s]=id;
+  while(st.length){const c=st.pop(),i=c%nx,j=(c/nx)|0;cnt++;if(i===0||j===0||i===nx-1||j===ny-1)touch=true;x0=Math.min(x0,i);x1=Math.max(x1,i);y0=Math.min(y0,j);y1=Math.max(y1,j);
+   for(const d of [1,-1,nx,-nx]){const q=c+d;if(q<0||q>=nx*ny||g[q]||lab[q]>=0)continue;if((d===1&&i===nx-1)||(d===-1&&i===0))continue;lab[q]=id;st.push(q)}}
+  id++;const area=cnt*C*C;if(touch||area<2)continue;out.push({x0:bb[0]+(x0-1)*C,y0:bb[1]+(y0-1)*C,x1:bb[0]+(x1)*C,y1:bb[1]+(y1)*C,area})}
+ return out}
+function ifcPlanImage(walls,ops,bb){const k=40,W=Math.min(4096,Math.ceil((bb[2]-bb[0])*k)+80),H=Math.min(4096,Math.ceil((bb[3]-bb[1])*k)+80);const kk=Math.min((W-80)/(bb[2]-bb[0]),(H-80)/(bb[3]-bb[1]));
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);const T=(px,py)=>[40+(px-bb[0])*kk,40+(py-bb[1])*kk];
+ x.fillStyle='#222';walls.forEach(w=>{const dx=w.x2-w.x1,dy=w.y2-w.y1,L=Math.hypot(dx,dy)||1,nx=-dy/L*w.t/2,ny=dx/L*w.t/2;const P=[[w.x1+nx,w.y1+ny],[w.x2+nx,w.y2+ny],[w.x2-nx,w.y2-ny],[w.x1-nx,w.y1-ny]].map(p=>T(...p));x.beginPath();x.moveTo(...P[0]);P.slice(1).forEach(p=>x.lineTo(...p));x.closePath();x.fill()});
+ x.strokeStyle='#666';x.lineWidth=2;ops.forEach(o=>{const a=T(o.x0,o.y0),b=T(o.x1,o.y1);x.clearRect(Math.min(a[0],b[0])-3,Math.min(a[1],b[1])-3,Math.abs(b[0]-a[0])+6,Math.abs(b[1]-a[1])+6);x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke()});
+ return {src:c.toDataURL('image/jpeg',0.8),ox:bb[0]-40/kk,oy:bb[1]-40/kk,pxPerM:kk,op:0.5,show:true}}
+async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');let D;try{D=await ifcRead(file,m=>stepModal(m))}catch(e){$('#modal').hidden=true;toast('No se pudo leer el IFC: '+e.message,8000);return}
+ stepModal('Armando los pisos…',0.7);const {sts,els,ctx}=D;const all=[...els.values()];
+ // elevación real de cada piso: mínimo de sus muros/losas; si no, el atributo Elevation
+ const scale=sts.some(s=>Math.abs(s.elevRaw)>200)?0.001:1;sts.forEach(s=>{const ys=all.filter(e=>e.st===s.id&&(e.t==='wall'||e.t==='slab'||e.t==='space')).map(e=>e.min[1]).sort((a,b)=>a-b);s.elev=ys.length?ys[Math.floor(ys.length*0.3)]:s.elevRaw*scale});
+ // elementos sin piso: al piso más cercano por debajo
+ const sorted=sts.slice().sort((a,b)=>a.elev-b.elev);all.forEach(e=>{if(e.st!=null)return;let s=sorted[0];for(const q of sorted)if(e.min[1]>=q.elev-0.3)s=q;e.st=s?s.id:null});
+ const g0=sorted.find(s=>s.elev>=-0.3)||sorted[0];const E0=g0?g0.elev:0;
+ const xs=all.filter(e=>e.t==='wall'||e.t==='space'||e.t==='slab');const ox=Math.min(...xs.map(e=>e.min[0])),oy=Math.min(...xs.map(e=>e.min[2]));
+ const P={id:uid('p'),nombre:file.name.replace(/\.ifc$/i,'').replace(/[_-]+/g,' ').trim(),ubicacion:'',normId:ST.P?ST.P.normId:'pe-rne',params:{presion:18,f_acc:1.2},points:{},levels:[],auto:true,src:'ifc'};
+ const base=mode==='add'&&ST.P?ST.P:null;const tgt=base||P;const st={terma:false,hasLav:false};const ctxBy={};const rep={levels:0,rooms:0,walls:0,fx:0,ops:0,names:[]};
+ sorted.forEach((s,i)=>{const mine=all.filter(e=>e.st===s.id);const sh=(x,y)=>[+(x-ox).toFixed(3),+(y-oy).toFixed(3)];
+  const walls=mine.filter(e=>e.t==='wall').map(wallSeg).filter(Boolean).map(w=>{const a=sh(w.x1,w.y1),b=sh(w.x2,w.y2);return {id:uid('w'),x1:a[0],y1:a[1],x2:b[0],y2:b[1],t:+w.t.toFixed(3),h:+w.h.toFixed(2),src:'ifc'}});
+  const ops=mine.filter(e=>e.t==='door'||e.t==='window').map(e=>{const [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);const horiz=(x1-x0)>=(y1-y0);const cx=(x0+x1)/2,cy=(y0+y1)/2;
+   return {id:uid('o'),type:e.t==='door'?'puerta':'ventana',x0:horiz?x0:cx,y0:horiz?cy:y0,x1:horiz?x1:cx,y1:horiz?cy:y1,h:+(e.max[1]-e.min[1]).toFixed(2),sill:+Math.max(0,e.min[1]-s.elev).toFixed(2),src:'ifc'}});
+  let rooms=mine.filter(e=>e.t==='space').map(e=>{const [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);const nm=titleCase(e.label.split(/\s+/).slice(0,5).join(' '))||'Ambiente';
+   const up=String(e.name).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');let ty=null;for(const part of up.split(/\s+(?=[A-Z])/))if(!ty)ty=roomTypeOf(part);ty=ty||roomTypeOf(up)||'sala';return {id:uid('r'),name:nm,type:ty,x0,y0,x1,y1,ventana:true,src:'ifc'}}).filter(r=>r.x1-r.x0>0.3&&r.y1-r.y0>0.3);
+  if(!rooms.length&&walls.length){const bb=[Math.min(...walls.map(w=>Math.min(w.x1,w.x2))),Math.min(...walls.map(w=>Math.min(w.y1,w.y2))),Math.max(...walls.map(w=>Math.max(w.x1,w.x2))),Math.max(...walls.map(w=>Math.max(w.y1,w.y2)))];
+   rooms=roomsFromWalls(walls,ops,bb).map((r,k)=>({id:uid('r'),name:`Ambiente ${k+1}`,type:'sala',fromWalls:true,x0:+r.x0.toFixed(2),y0:+r.y0.toFixed(2),x1:+r.x1.toFixed(2),y1:+r.y1.toFixed(2),ventana:true}))}
+  // nombres repetidos → numerar
+  const cnt={};rooms.forEach(r=>cnt[r.name]=(cnt[r.name]||0)+1);const kk={};rooms.forEach(r=>{if(cnt[r.name]>1){kk[r.name]=(kk[r.name]||0)+1;r.name+=' '+kk[r.name]}});
+  const fx=[];mine.filter(e=>['san','term','furn','proxy','app'].includes(e.t)).forEach(e=>{let ty=e.t==='san'&&e.pre&&IFC_PRE[e.pre]!==undefined?IFC_PRE[e.pre]:null;if(!ty){const up=String(e.name).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');for(const [rx,t] of IFC_FX)if(rx.test(up)){ty=t;break}}
+   if(!ty)return;const [x,y]=sh((e.min[0]+e.max[0])/2,(e.min[2]+e.max[2])/2);fx.push({id:uid('f'),type:ty,x,y,src:'ifc'})});
+  // ambientes formados entre muros: el tipo sale de los aparatos que contienen
+  const NM={bano:'Baño',cocina:'Cocina',lavanderia:'Lavandería'},nn={};rooms.filter(r=>r.fromWalls).forEach(r=>{const tin=fx.filter(f=>f.x>=r.x0&&f.x<=r.x1&&f.y>=r.y0&&f.y<=r.y1).map(f=>f.type);
+   const ty=tin.some(t=>['wc','ducha','tina','urinario','bidet'].includes(t))?'bano':tin.some(t=>['lavaplatos','cocina','horno'].includes(t))?'cocina':tin.some(t=>['lavadora','lavadero','secadora'].includes(t))?'lavanderia':null;
+   if(ty){r.type=ty;nn[ty]=(nn[ty]||0)+1;r.name=NM[ty]+' '+nn[ty]}delete r.fromWalls});
+  if(fx.some(f=>f.type==='terma'||f.type==='calefont'))st.terma=true;
+  const stairs=mine.filter(e=>e.t==='stair').map(e=>{const [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);return {id:uid('e'),x0,y0,x1,y1,steps:Math.max(6,Math.round(Math.max(x1-x0,y1-y0)/0.28)),dir:(y1-y0)>=(x1-x0)?"-y":"x",src:"ifc"}}).filter(q=>q.x1-q.x0>0.4&&q.y1-q.y0>0.4);
+  if(!rooms.length&&!walls.length)return;
+  const next=sorted[i+1];const ftf=next?next.elev-s.elev:2.8;const bbw=walls.length?[Math.min(...walls.map(w=>Math.min(w.x1,w.x2)))-1,Math.min(...walls.map(w=>Math.min(w.y1,w.y2)))-1,Math.max(...walls.map(w=>Math.max(w.x1,w.x2)))+1,Math.max(...walls.map(w=>Math.max(w.y1,w.y2)))+1]:null;
+  const auto=defaultFixtures(rooms,fx,st);
+  const l={id:uid('l'),name:titleCase(s.name),num:i,elev:+(s.elev-E0).toFixed(2),h:+Math.max(2.2,Math.min(4,(ftf>1.5?ftf:2.8)-0.2)).toFixed(2),rooms,fixtures:fx.concat(auto),openings:ops,stairs,wallsUser:walls,src:{ifc:file.name},bg:bbw?ifcPlanImage(walls,ops,bbw):null};
+  tgt.levels.push(l);rep.levels++;rep.rooms+=rooms.length;rep.walls+=walls.length;rep.fx+=fx.length;rep.ops+=ops.length;rep.names.push(l.name);rep.auto=(rep.auto||0)+auto.length;
+  // geometría original para el 3D (por nivel, unida por color)
+  const buckets={};ctx.filter(c=>{const e=els.get(c.id);return e&&e.st===s.id}).forEach(c=>{const isW=c.t==='wall';const col=(isW?'w':'')+c.col.map(v=>Math.round(v*8)/8).join(',');const b=buckets[col]||(buckets[col]={col:c.col,wall:isW,pos:[],idx:[],n:0});
+   const P3=c.pos;for(let k=0;k<P3.length;k+=3){b.pos.push(+(P3[k]-ox).toFixed(3),+(P3[k+1]-E0).toFixed(3),+(P3[k+2]-oy).toFixed(3))}for(let k=0;k<c.idx.length;k++)b.idx.push(c.idx[k]+b.n);b.n+=P3.length/3});
+  ctxBy[l.id]=Object.values(buckets).map(b=>({col:b.col,wall:b.wall,pos:new Float32Array(b.pos),idx:new Uint32Array(b.idx)}))});
+ if(!rep.levels){$('#modal').hidden=true;toast('El IFC no trae pisos con muros ni espacios que se puedan usar.',7000);return}
+ // puntos de conexión y ductos
+ const lv=tgt.levels.slice().sort((a,b)=>a.elev-b.elev),ground=lv.find(l=>l.elev>=-0.05&&l.rooms.length)||lv.find(l=>l.rooms.length);
+ if(ground){const bx=[Math.min(...ground.rooms.map(r=>r.x0)),Math.min(...ground.rooms.map(r=>r.y0)),Math.max(...ground.rooms.map(r=>r.x1)),Math.max(...ground.rooms.map(r=>r.y1))];const r2=v=>+v.toFixed(2);
+  if(!tgt.points.medidor)tgt.points.medidor={lv:ground.id,x:r2(bx[0]+(bx[2]-bx[0])*0.12),y:r2(bx[3]+0.45)};if(!tgt.points.salida)tgt.points.salida={lv:ground.id,x:r2(bx[0]+(bx[2]-bx[0])*0.6),y:r2(bx[3]+0.5)};
+  if(!tgt.points.tablero){const fr=ground.rooms.slice().sort((a,b)=>b.y1-a.y1)[0];tgt.points.tablero={lv:ground.id,x:r2(fr.x0+0.15),y:r2(fr.y1-0.3)}}}
+ if(tgt.levels.length>1&&!tgt.points.ducto){const pts=autoShafts(tgt,[]);if(pts.length){tgt.points.ducto={x:pts[0][0],y:pts[0][1]};tgt.shafts=pts.slice(1).map(p=>({x:p[0],y:p[1]}))}}
+ if(base){markDirty();renderLevels();renderSide()}else{setProject(P);markDirty()}
+ IFC3D.set(tgt.id,Object.assign(IFC3D.get(tgt.id)||{},ctxBy));ifcCtxSave(tgt.id);
+ setTool('sel');showView('plano');ST.lv=(tgt.levels.find(l=>l.name===rep.names[0])||tgt.levels[0]).id;renderLevels();renderSide();fitView();drawEd();
+ showModal(`<h3>${base?'Pisos del modelo 3D agregados':'Proyecto creado desde el modelo 3D'}</h3>
+  <div class="kpis"><div class="kpi"><b>${rep.levels}</b><span>niveles</span></div><div class="kpi"><b>${rep.rooms}</b><span>ambientes</span></div><div class="kpi"><b>${rep.walls}</b><span>muros</span></div><div class="kpi"><b>${rep.fx}</b><span>aparatos del modelo</span></div></div>
+  <div class="diff" style="max-height:28vh;overflow:auto">${lv.filter(l=>rep.names.includes(l.name)).map(l=>`<div><span><b>${esc(l.name)}</b> · nivel ${fmt(l.elev,2)} m · ${l.rooms.length} ambientes · ${(l.wallsUser||[]).length} muros · ${(l.openings||[]).length} vanos</span></div>`).join('')}</div>
+  <p class="hint">Los ambientes salen de los <b>espacios</b> del modelo (en Revit: habitaciones exportadas como IfcSpace); si el modelo no los trae se forman entre los muros y quedan como «Ambiente n» para que les pongas nombre. ${rep.auto?`Se propusieron ${rep.auto} aparatos donde el modelo no traía ninguno. `:''}El modelo original se muestra en la vista 3D.</p>
+  <div class="row"><button class="btn primary" type="button" data-act="mclose">Revisar el plano</button><button class="btn" type="button" onclick="document.getElementById('modal').hidden=true;showView('modelo')">Ver en 3D</button></div>`)}
+// el modelo original no se guarda en la nube (puede pesar decenas de MB): queda en este navegador
+const IFC3D=new Map();
+function ifcDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open('trazo-ifc',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function ifcCtxSave(pid){try{const db=await ifcDB();const tx=db.transaction('m','readwrite');tx.objectStore('m').put(IFC3D.get(pid),pid)}catch(e){}}
+async function ifcCtxLoad(pid){if(IFC3D.has(pid))return IFC3D.get(pid);try{const db=await ifcDB();const v=await new Promise(r=>{const q=db.transaction('m').objectStore('m').get(pid);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});if(v){IFC3D.set(pid,v);return v}}catch(e){}return null}
+// 3D: en los pisos que vienen de un IFC se muestra el modelo original (losas, puertas, ventanas, muebles, techos…) en vez de los muros generados
+const IFCLD=new Set();
+function ifcCtxFor(l){if(!(l.src&&l.src.ifc)||!ST.P)return null;const pid=ST.P.id,v=IFC3D.get(pid);
+ if(v===undefined&&!IFCLD.has(pid)){IFCLD.add(pid);ifcCtxLoad(pid).then(x=>{if(x&&ST.P&&ST.P.id===pid&&V3.lv){build3D(ST.R||V3.emptyR||R3EMPTY)}})}return v&&v[l.id]||null}
+{const _bs=buildLevelStatic;buildLevelStatic=function(l,g,c,next){const cx=ifcCtxFor(l);if(!cx)return _bs(l,g,c,next);
+  const lc=Object.assign({},l,{fixtures:l.fixtures.filter(f=>f.src!=='ifc'),stairs:(l.stairs||[]).filter(s=>s.src!=='ifc')});return _bs(lc,g,c,next)}}
+{const _bw=buildWalls;buildWalls=function(l){if(!(l.src&&l.src.ifc))return _bw(l);const cx=ifcCtxFor(l);
+  const lc=Object.assign({},l,{rooms:[],openings:[],walls3d:null,wallsUser:cx&&VOPT.walls!=='cut'?(l.wallsUser||[]).filter(w=>w.src!=='ifc'):(l.wallsUser||[])});_bw(lc);
+  const L=V3.lv&&V3.lv[l.id];if(!L||!cx||VOPT.walls==='none')return;const c=V3.c;
+  cx.forEach(b=>{if(b.wall&&VOPT.walls==='cut')return;const geo=new THREE.BufferGeometry();const p=new Float32Array(b.pos.length);for(let k=0;k<p.length;k+=3){p[k]=b.pos[k]-c[0];p[k+1]=b.pos[k+1];p[k+2]=b.pos[k+2]-c[1]}
+   geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(b.idx,1));geo.computeVertexNormals();const a=b.col[3]??1;
+   const m=new THREE.MeshStandardMaterial({color:new THREE.Color(b.col[0],b.col[1],b.col[2]),roughness:.85,metalness:0,transparent:a<0.98,opacity:a,side:THREE.DoubleSide});
+   const ms=new THREE.Mesh(geo,m);ms.userData.ifc=true;L.walls.add(ms)});V3.dirty=true}}
+// importación: los .ifc van por su propio lector; el resto sigue igual
+{const _oi=openImport;openImport=async function(files,mode){files=[...files];const ifcs=files.filter(f=>/\.ifc$/i.test(f.name)),rest=files.filter(f=>!/\.ifc$/i.test(f.name));
+  for(let i=0;i<ifcs.length;i++)await ifcImport(ifcs[i],i===0&&!rest.length?mode:'add');if(rest.length)return _oi(rest,ifcs.length?'add':mode)}}

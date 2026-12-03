@@ -1,11 +1,12 @@
 /* ---------- 3D ---------- */
 const V3={};const LEG3={};Object.keys(NETS).forEach(k=>LEG3[k]=true);const LEGLV={};
 const VOPT={wsrc:'plan',walls:'cut',explode:null,roof:false,labels:true,plan:true,ground:true,cut:1.15};
-async function show3D(rebuild){const R=ST.R;$('#msg3').hidden=!!(R&&!R.error);if(!R||R.error){renderSide3();return}
+const R3EMPTY=()=>({p3:{},first:[],clash:{initial:0,remaining:0,steps:[]},checks:[],norm:ST.P.normId,empty:true});
+async function show3D(rebuild){let R=ST.R;if(!R||R.error){R=(V3.emptyR&&V3.emptyR.P===ST.P&&!rebuild)?V3.emptyR:Object.assign(R3EMPTY(),{P:ST.P});V3.emptyR=R}$('#msg3').hidden=true;
  try{if(!window.THREE)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')}catch(e){$('#msg3').hidden=false;$('#msg3').textContent='No se pudo cargar el motor 3D. Revisa la conexión y recarga.';return}
  if(VOPT.explode===null||V3.expFor!==ST.P.id){VOPT.explode=ST.P.levels.length>4?0:ST.P.levels.length>1?2.2:0;V3.expFor=ST.P.id;V3.solo=null}
  init3D();if(rebuild||V3.builtFor!==R){build3D(R);V3.builtFor=R}else renderSide3()}
-function init3D(){if(V3.R)return;const cv=$('#c3d');const R3=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});R3.setPixelRatio(Math.min(devicePixelRatio||1,2));
+function init3D(){if(V3.R)return;const cv=$('#c3d');const R3=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});R3.localClippingEnabled=true;R3.setPixelRatio(Math.min(devicePixelRatio||1,2));
  const scene=new THREE.Scene();scene.background=new THREE.Color('#0e1620');const cam=new THREE.PerspectiveCamera(34,1,0.1,500);
  scene.add(new THREE.HemisphereLight(0xe6eef6,0x18212b,0.75));scene.add(new THREE.AmbientLight(0xffffff,0.18));const dl=new THREE.DirectionalLight(0xffffff,0.75);dl.position.set(10,24,8);scene.add(dl);const dl2=new THREE.DirectionalLight(0x9fc7ff,0.25);dl2.position.set(-12,10,-6);scene.add(dl2);
  Object.assign(V3,{R:R3,scene,cam,root:new THREE.Group(),mk:new THREE.Group(),st:{theta:-0.75,phi:0.95,r:30,auto:true,drag:null,tg:new THREE.Vector3(),moved:0}});scene.add(V3.root);scene.add(V3.mk);
@@ -15,13 +16,13 @@ function init3D(){if(V3.R)return;const cv=$('#c3d');const R3=new THREE.WebGLRend
  const pan=(dx,dy)=>{const right=new THREE.Vector3().setFromMatrixColumn(cam.matrix,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrix,1);st.tg.addScaledVector(right,-dx*st.r*0.0016).addScaledVector(up,dy*st.r*0.0016)};
  const orbit=(dx,dy)=>{st.theta-=dx*.006;st.phi=Math.max(.02,Math.min(Math.PI-.02,st.phi-dy*.005))};
  const zoom=f=>{st.r=Math.max(0.6,Math.min(260,st.r*f))};
- cv.addEventListener('pointerdown',e=>{PTR.set(e.pointerId,[e.clientX,e.clientY]);st.drag=[e.clientX,e.clientY];st.btn=e.button;st.moved=0;st.auto=false;st.pinch=null;cv.setPointerCapture(e.pointerId)});
- cv.addEventListener('pointermove',e=>{if(!PTR.has(e.pointerId))return;st.lastInput=performance.now();const prev=PTR.get(e.pointerId);PTR.set(e.pointerId,[e.clientX,e.clientY]);
+ cv.addEventListener('pointerdown',e=>{if(e.button===0&&tool3Down(e)){cv.setPointerCapture(e.pointerId);return}PTR.set(e.pointerId,[e.clientX,e.clientY]);st.drag=[e.clientX,e.clientY];st.btn=e.button;st.moved=0;st.auto=false;st.pinch=null;cv.setPointerCapture(e.pointerId)});
+ cv.addEventListener('pointermove',e=>{if(V3.drag3){tool3Move(e);return}hover3(e);if(!PTR.has(e.pointerId))return;st.lastInput=performance.now();const prev=PTR.get(e.pointerId);PTR.set(e.pointerId,[e.clientX,e.clientY]);
   if(PTR.size>=2){const [p1,p2]=[...PTR.values()];const d=Math.hypot(p1[0]-p2[0],p1[1]-p2[1]),m=[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2];
    if(st.pinch){zoom(st.pinch.d/Math.max(1,d));pan((m[0]-st.pinch.m[0])/2,(m[1]-st.pinch.m[1])/2)}st.pinch={d,m};st.moved+=10;return}
   const dx=e.clientX-prev[0],dy=e.clientY-prev[1];st.moved+=Math.abs(dx)+Math.abs(dy);
   if(e.shiftKey||st.btn===2||st.btn===1)pan(dx,dy);else orbit(dx,dy)});
- const up=e=>{const was=PTR.has(e.pointerId);PTR.delete(e.pointerId);if(PTR.size<2)st.pinch=null;if(!PTR.size){st.drag=null;if(was&&st.moved<4&&e.type==='pointerup')pick3(e)}};
+ const up=e=>{if(V3.drag3){tool3Up(e);return}const was=PTR.has(e.pointerId);PTR.delete(e.pointerId);if(PTR.size<2)st.pinch=null;if(!PTR.size){st.drag=null;if(was&&st.moved<4&&e.type==='pointerup'){pick3(e);click3(e)}}};
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
  cv.addEventListener('contextmenu',e=>e.preventDefault());
  cv.addEventListener('wheel',e=>{e.preventDefault();st.lastInput=performance.now();zoom(1+Math.max(-0.5,Math.min(0.5,e.deltaY*.001)))},{passive:false});
@@ -39,7 +40,7 @@ function init3D(){if(V3.R)return;const cv=$('#c3d');const R3=new THREE.WebGLRend
   {const under=st.phi>Math.PI/2+0.05;if(under!==V3.under){V3.under=under;applyGhost()}}
   const now=performance.now();V3.mk.children.forEach(m=>{m.quaternion.copy(cam.quaternion);m.scale.setScalar(1+.12*Math.sin(now/160));if(m.userData.fade)m.material.opacity=Math.max(0,1-(now-m.userData.fade)/700)});
   for(let i=V3.mk.children.length-1;i>=0;i--){const m=V3.mk.children[i];if(m.userData.fade&&m.material.opacity<=0){V3.mk.remove(m);m.material.dispose()}}
-  R3.render(scene,cam)};loop()}
+  if(V3.overlay)V3.overlay();R3.render(scene,cam)};loop()}
 const V=(p,c)=>new THREE.Vector3(p[0]-c[0],p[2],p[1]-c[1]);
 function disposeGroup(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!Array.isArray(o.material)&&o.material.map)o.material.map.dispose()});while(g.children.length)g.remove(g.children[0])}
 const lvOrder=()=>ST.P.levels.slice().sort((a,b)=>a.elev-b.elev);
@@ -88,7 +89,7 @@ function buildLevelStatic(l,g,c,next){const mats=M3();const st=new THREE.Group()
   for(let i=0;i<n;i++){const top=(i+1)*rise;let a0,a1;if(s.dir==='-y'||s.dir==='-x'){a1=(alongY?s.y1:s.x1)-i*run;a0=a1-run}else{a0=(alongY?s.y0:s.x0)+i*run;a1=a0+run}
    if(alongY)box(s.x1-s.x0,0.08,a1-a0,mats.stair,(s.x0+s.x1)/2-c[0],l.elev+top-0.04,(a0+a1)/2-c[1],st);else box(a1-a0,0.08,s.y1-s.y0,mats.stair,(a0+a1)/2-c[0],l.elev+top-0.04,(s.y0+s.y1)/2-c[1],st)}});
  // aparatos
- l.fixtures.forEach(f=>fixture3D(l,f,st,c));mergeStatic(st)}
+ l.fixtures.forEach(f=>fx3(l,f,st,c));mergeStatic(st)}
 function fixture3D(l,f,g,c){const mats=M3(),E=l.elev,X=f.x-c[0],Z=f.y-c[1];const r=roomOfPt(l,f.x,f.y);let nx=0,nz=0;
  if(r){const ds=[[f.x-r.x0,-1,0],[r.x1-f.x,1,0],[f.y-r.y0,0,-1],[r.y1-f.y,0,1]].sort((a,b)=>a[0]-b[0])[0];nx=ds[1];nz=ds[2]}
  switch(f.type){
@@ -162,8 +163,7 @@ function pick3(e){if(!V3.netMeshes)return;const cv=$('#c3d'),r=cv.getBoundingCli
  const lab=u.k==='power'?'Circuito eléctrico · '+(N.elec.cable||''):u.k==='cold'||u.k==='hot'?`Øi ${u.d} mm · ${N.agua.material}`:u.k==='drain'||u.k==='dvent'?`Ø ${u.d} mm · ${N.desague.material}`:u.k==='vent'?`Ducto Ø ${u.d} mm`:u.k==='fire'?`CPVC Ø ${u.d} mm`:'';
  const lv=u.lv==='all'?'montante en ducto':(ST.P.levels.find(x=>x.id===u.lv)||{}).name||'';
  tip.innerHTML=`<b style="color:var(--${u.k})">${NETS[u.k]}</b><br>${esc(lab)}<br><span class="hint">${esc(lv)}</span>`;tip.style.left=Math.min(r.width-200,e.clientX-r.left+12)+'px';tip.style.top=(e.clientY-r.top+12)+'px';tip.hidden=false}
-function renderSide3(phase){const R=ST.R,P=ST.P;const leg=$('#legend3');
- if(!R||R.error){leg.innerHTML='';$('#side3').innerHTML='';return}
+function renderSide3(phase){const R=(ST.R&&!ST.R.error)?ST.R:(V3.emptyR||R3EMPTY()),P=ST.P;const leg=$('#legend3');
  leg.innerHTML=`<div class="lt">Sistemas</div>${Object.keys(NETS).filter(k=>R.p3[k]&&R.p3[k].length).map(k=>`<button class="lg" type="button" data-l3="${k}" aria-pressed="${LEG3[k]}"><span class="sw" style="background:var(--${k})"></span>${NETS[k]}</button>`).join('')}<div class="lt">Niveles</div>${lvOrder().map(l=>`<button class="lg" type="button" data-lv3="${l.id}" aria-pressed="${LEGLV[l.id]!==false}">${esc(l.name)}</button>`).join('')}`;
  if(!phase)phase=V3.phase||'final';V3.phase=phase;const nf=(R.first||[]).length;const multi=P.levels.length>1;
  $('#side3').innerHTML=`<div class="card"><h3>Vista</h3>
@@ -175,10 +175,10 @@ function renderSide3(phase){const R=ST.R,P=ST.P;const leg=$('#legend3');
   <div class="row"><span class="hint">Enfocar</span><button class="btn sm" type="button" data-v3only="drain">Solo desagüe</button><button class="btn sm" type="button" data-v3only="water">Solo agua</button><button class="btn sm" type="button" data-v3only="all">Todos los sistemas</button></div>
   <div class="row"><span class="hint">Cámara</span>${[['iso','3D'],['top','Planta'],['front','Frente'],['side','Lateral'],['under','Desde abajo']].map(([k,n])=>`<button class="btn sm" type="button" data-v3c="${k}">${n}</button>`).join('')}<button class="btn sm" type="button" data-v3png style="margin-left:auto">Imagen PNG</button></div>
   <p class="hint">Arrastra para girar 360° (también por debajo del piso). Clic derecho, rueda presionada o Shift + arrastrar para desplazar; rueda o pellizco para acercar. Doble clic sobre una tubería para centrar la vista ahí. Clic en una tubería para ver su sistema y diámetro.</p></div>
- <div class="card"><h3>Coordinador · interferencias</h3><div class="cl-h"><b class="${R.big?(R.clash.remaining?'warn':'ok'):phase==='first'&&nf?'bad':'ok'}">${R.big?R.clash.remaining:phase==='first'?nf:R.clash.remaining}</b><span class="hint">${R.big?`pendientes de revisión · ${R.clash.initial} cruces detectados, ${R.clash.steps.length} resueltos con desvíos. En proyectos grandes el coordinador trabaja en una pasada.`:phase==='first'?(nf?'cruces en la primera pasada de los agentes':'cruces: los recorridos no chocan'):`pendientes · ${nf} resueltas por re-ruteo${R.clash.steps.length?` y ${R.clash.steps.length} desvíos`:''}`}</span></div>
+ ${R.empty?`<div class="card"><h3>Instalaciones</h3><p class="hint">Todavía no hay redes calculadas: el modelo muestra solo la arquitectura. Puedes editarla aquí mismo y luego pulsar <b>Calcular instalaciones</b>.</p></div>`:''}${R.empty?'':`<div class="card"><h3>Coordinador · interferencias</h3><div class="cl-h"><b class="${R.big?(R.clash.remaining?'warn':'ok'):phase==='first'&&nf?'bad':'ok'}">${R.big?R.clash.remaining:phase==='first'?nf:R.clash.remaining}</b><span class="hint">${R.big?`pendientes de revisión · ${R.clash.initial} cruces detectados, ${R.clash.steps.length} resueltos con desvíos. En proyectos grandes el coordinador trabaja en una pasada.`:phase==='first'?(nf?'cruces en la primera pasada de los agentes':'cruces: los recorridos no chocan'):`pendientes · ${nf} resueltas por re-ruteo${R.clash.steps.length?` y ${R.clash.steps.length} desvíos`:''}`}</span></div>
   <div class="clist">${(R.first||[]).map(c=>`<div class="ci${phase==='final'?' ok':''}"><span class="ic">${phase==='final'?'✓':'●'}</span><div>${NETS[c.a]} ↔ ${NETS[c.b]}<small>${esc(c.where)}${phase==='final'?' · re-ruteado':''}</small></div></div>`).join('')||(R.big?'':'<p class="hint">Sin cruces entre sistemas.</p>')}</div></div>
   <div class="card"><h3>Resultado · ${esc(normById(R.norm).nombre)}</h3>${SYS.map(s=>{const ck=R.checks.filter(c=>c.sys===s.key),f=ck.filter(c=>c.st==='fail').length,w=ck.filter(c=>c.st==='warn').length;return `<div class="sumr"><span class="sw" style="background:var(${SYS_COL[s.key]})"></span><div><b>${s.short}</b><small>${esc(R.stats[s.key][0])}</small><small>${esc(R.stats[s.key][1])}</small></div><span class="pillst ${f?'bad':w?'warn':'ok'}">${f?f+' ✕':w?w+' !':'✓ '+ck.length}</span></div>`}).join('')}
-  <div class="row"><button class="btn sm" type="button" onclick="showView('verif')">Ver verificaciones</button><button class="btn sm" type="button" onclick="showView('metrados')">Ver metrados</button></div></div>`}
+  <div class="row"><button class="btn sm" type="button" onclick="showView('verif')">Ver verificaciones</button><button class="btn sm" type="button" onclick="showView('metrados')">Ver metrados</button></div></div>`}`}
 $('#legend3').addEventListener('click',e=>{const b=e.target.closest('[data-l3],[data-lv3]');if(!b)return;if(b.dataset.l3){LEG3[b.dataset.l3]=!LEG3[b.dataset.l3];b.setAttribute('aria-pressed',String(LEG3[b.dataset.l3]))}else{const id=b.dataset.lv3;LEGLV[id]=LEGLV[id]===false;b.setAttribute('aria-pressed',String(LEGLV[id]))}if(V3.lv)applyView()});
 $('#side3').addEventListener('click',e=>{const b=e.target.closest('[data-v3ws],[data-v3w],[data-v3c],[data-v3png],[data-v3only]');if(!b||!V3.lv)return;
  if(b.dataset.v3ws){VOPT.wsrc=b.dataset.v3ws;Object.values(V3.lv).forEach(L=>buildWalls(L.l));$$('[data-v3ws]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.v3ws===VOPT.wsrc)))}
@@ -191,3 +191,121 @@ $('#side3').addEventListener('change',e=>{const t=e.target;if(t.dataset.v3lv===u
 $('#side3').addEventListener('input',e=>{const t=e.target;if(!V3.lv)return;
  if(t.dataset.v3x!==undefined){VOPT.explode=+t.value;applyView();buildRoof();const lab=t.parentElement.querySelector('b');if(lab)lab.textContent=fmt(VOPT.explode,1)+' m';frame3('iso')}
  if(t.dataset.v3o){VOPT[t.dataset.v3o]=t.checked;if(t.dataset.v3o==='roof')buildRoof();if(t.dataset.v3o==='ghost')applyGhost();if(t.dataset.v3o==='labels'||t.dataset.v3o==='plan'){Object.values(V3.lv).forEach(L=>{if(!L.planMesh)return;const pt=planTexture(L.l);L.planMesh.material.map.dispose();L.planMesh.material.map=pt.t;L.planMesh.material.needsUpdate=true})}applyView()}});
+
+/* ================= Edición en 3D, caja de sección y estilos ================= */
+VOPT.style='lineas';VOPT.sec=false;V3.tool3='sel';
+const ray3=e=>{const cv=$('#c3d'),r=cv.getBoundingClientRect();const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(m,V3.cam);return rc};
+const vis3=o=>{for(let x=o;x;x=x.parent)if(x.visible===false)return false;return true};
+const clipOK=p=>!VOPT.sec||!V3.sb||(p.x>=V3.sb.min.x-1e-3&&p.x<=V3.sb.max.x+1e-3&&p.y>=V3.sb.min.y-1e-3&&p.y<=V3.sb.max.y+1e-3&&p.z>=V3.sb.min.z-1e-3&&p.z<=V3.sb.max.z+1e-3);
+// nivel y coordenadas de plano de un punto del 3D
+function lvOfObj(o){for(let x=o;x;x=x.parent){for(const id in V3.lv)if(V3.lv[id].g===x)return V3.lv[id]}return null}
+function planOf(L,p){const y=p.y-lvOff(L.l);return [p.x+V3.c[0],p.z+V3.c[1],y]}
+function pickStatic(e){const rc=ray3(e);const objs=[];Object.values(V3.lv).forEach(L=>{if(L.st)objs.push(L.st);objs.push(L.walls)});
+ const hits=rc.intersectObjects(objs,true).filter(h=>vis3(h.object)&&h.object.isMesh&&clipOK(h.point));if(!hits.length)return null;const h=hits[0],L=lvOfObj(h.object);if(!L)return null;return {L,p:h.point,xy:planOf(L,h.point)}}
+// punto sobre el piso de un nivel (para mover y medir)
+function floorPt(e,L){const rc=ray3(e);const y=L.l.elev+lvOff(L.l);const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-y);const p=new THREE.Vector3();if(!rc.ray.intersectPlane(pl,p))return null;return [p.x+V3.c[0],p.z+V3.c[1]]}
+
+/* ---- selección ---- */
+function click3(e){if(V3.tool3==='measure'||ST.view!=='modelo')return;const pk=pickStatic(e);
+ if(!pk){if(!e.shiftKey){ST.sel=null;ST.multi=[]}sel3Changed();return}
+ const l=ST.P.levels.find(x=>x.id===pk.L.l.id);if(!l)return;const [x,y,z]=pk.xy;
+ const h=hit(l,x,y)||hitWall3(l,x,y);if(ST.lv!==l.id){ST.lv=l.id;ST.multi=[]}selClick(h,e);sel3Changed()}
+function hitWall3(l,x,y){for(const w of (l.wallsUser||[])){const dx=w.x2-w.x1,dy=w.y2-w.y1,L2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((x-w.x1)*dx+(y-w.y1)*dy)/L2));if(Math.hypot(w.x1+t*dx-x,w.y1+t*dy-y)<(w.t||0.15)/2+0.08)return {t:'wall',id:w.id}}return null}
+function sel3Changed(){drawSel3();renderSel3();V3.dirty=true}
+function drawSel3(){if(!V3.selG){V3.selG=new THREE.Group();V3.scene.add(V3.selG)}const g=V3.selG;while(g.children.length){const o=g.children.pop();o.geometry.dispose()}
+ const l=curLv();if(!l||!V3.lv||!V3.lv[l.id])return;const L=V3.lv[l.id],c=V3.c,off=lvOff(l),mat=V3.selMat||(V3.selMat=new THREE.LineBasicMaterial({color:new THREE.Color(css('--brand')),depthTest:false,transparent:true}));
+ selItems(l).forEach(({h,it})=>{const b=bbItems([{h,it}]);let z0=l.elev,z1=l.elev+(h.t==='fx'?1.0:h.t==='room'?0.05:h.t==='wall'?(it.h||l.h):0.3);if(h.t==='fx'){const s=fxSize(it);b[0]=it.x-s[0]/2;b[2]=it.x+s[0]/2;b[1]=it.y-s[1]/2;b[3]=it.y+s[1]/2}
+  if(h.t==='wall'){const t=(it.t||0.15)/2;b[0]-=t;b[1]-=t;b[2]+=t;b[3]+=t}if(h.t==='op'){b[0]-=.1;b[1]-=.1;b[2]+=.1;b[3]+=.1;z0=l.elev+(it.sill||0);z1=z0+(it.h||2)}
+  const geo=new THREE.EdgesGeometry(new THREE.BoxGeometry(Math.max(.05,b[2]-b[0]),Math.max(.05,z1-z0),Math.max(.05,b[3]-b[1])));const m=new THREE.LineSegments(geo,mat);m.renderOrder=20;m.position.set((b[0]+b[2])/2-c[0],(z0+z1)/2+off,(b[1]+b[3])/2-c[1]);g.add(m)});V3.dirty=true}
+function renderSel3(){const el=$('#sel3');if(!el)return;const l=curLv(),s=selItems(l);if(!s.length){el.hidden=true;return}el.hidden=false;
+ const N={room:'Ambiente',fx:'Aparato',op:'Vano',stair:'Escalera',wall:'Muro',dim:'Cota',note:'Texto',pt:'Punto'};const one=s.length===1?s[0]:null;
+ el.innerHTML=`<b>${one?(N[one.h.t]||'')+': '+esc(one.h.t==='fx'?FX[one.it.type].n:one.it.name||one.it.txt||''):s.length+' objetos'}</b> <span class="hint">${esc(l.name)}</span>
+  <div class="row wrap"><button class="btn sm" data-t3a="move" type="button">✥ Mover</button><button class="btn sm" data-t3a="copy" type="button">⧉ Copiar</button><button class="btn sm" data-t3a="rot" type="button">⟳ Girar 90°</button><button class="btn sm danger" data-t3a="del" type="button">✕ Borrar</button><button class="btn sm" data-t3a="plan" type="button">Ver en plano</button></div>`}
+function rot3(){const l=curLv(),s=selItems(l);if(!s.length)return;const b=bbItems(s),bx=(b[0]+b[2])/2,by=(b[1]+b[3])/2;s.forEach(o=>xfItem(o.it,o.h.t,(x,y)=>[bx-(y-by),by+(x-bx)],90));markDirty();rebuild3DStatic()}
+
+/* ---- herramientas: mover, copiar, medir, caja de sección ---- */
+function tool3Down(e){if(ST.view!=='modelo'||!V3.lv)return false;
+ // flechas de la caja de sección
+ if(VOPT.sec&&V3.sbH){const rc=ray3(e);const hs=rc.intersectObjects(V3.sbH.children,true);if(hs.length){let o=hs[0].object;while(o&&!o.userData.ax)o=o.parent;if(o){V3.drag3={mode:'sec',ax:o.userData.ax,side:o.userData.side,start:null};return true}}}
+ if(V3.tool3==='measure'){const pk=pickStatic(e);const pt=pk?pk.p.clone():null;if(!pt)return true;V3.meas=(V3.meas&&V3.meas.length===1)?[V3.meas[0],pt]:[pt];drawMeas3();return true}
+ if(V3.tool3==='move'||V3.tool3==='copy'){const l=curLv();const s=selItems(l);if(!s.length){toast('Primero selecciona algo (clic en Seleccionar)');return true}const L=V3.lv[l.id];const p0=floorPt(e,L);if(!p0)return true;
+  if(V3.tool3==='copy'){const out=[];s.forEach(o=>{const h=addCopy(l,o.h,clone(o.it));if(h)out.push(h)});ST.multi=out;ST.sel=out[0]}
+  const items=selItems(l).map(o=>({h:o.h,it:o.it,o:clone(o.it)}));V3.drag3={mode:'move',L,p0,items,dx:0,dy:0};return true}
+ return false}
+function tool3Move(e){const d=V3.drag3;if(d.mode==='sec'){secDrag(e,d);return}
+ if(d.mode==='move'){const p=floorPt(e,d.L);if(!p)return;let dx=snap(p[0]-d.p0[0]),dy=snap(p[1]-d.p0[1]);if(ST.ortho){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0}d.dx=dx;d.dy=dy;moveSel({group:d.items},dx,dy);drawSel3();V3.dirty=true;
+  const tip=V3.tip;const r=$('#c3d').getBoundingClientRect();tip.innerHTML=`Δ ${fmt(dx,2)} , ${fmt(dy,2)} m`;tip.style.left=(e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+14)+'px';tip.hidden=false}}
+function tool3Up(e){const d=V3.drag3;V3.drag3=null;V3.tip.hidden=true;if(d.mode==='move'){if(d.dx||d.dy||V3.tool3==='copy'){markDirty();rebuild3DStatic()}else drawSel3();if(V3.tool3==='copy')setTool3('move')}}
+function hover3(e){if(!VOPT.sec||!V3.sbH||V3.drag3)return;const rc=ray3(e);const hs=rc.intersectObjects(V3.sbH.children,true);$('#c3d').style.cursor=hs.length?'grab':''}
+
+/* ---- medir ---- */
+function drawMeas3(){if(!V3.measG){V3.measG=new THREE.Group();V3.scene.add(V3.measG)}const g=V3.measG;while(g.children.length){const o=g.children.pop();if(o.geometry)o.geometry.dispose()}
+ const m=V3.meas||[];const mat=new THREE.MeshBasicMaterial({color:0xf0c84a,depthTest:false});m.forEach(p=>{const s=new THREE.Mesh(new THREE.SphereGeometry(.06,10,8),mat);s.position.copy(p);s.renderOrder=30;g.add(s)});
+ if(m.length===2){const geo=new THREE.BufferGeometry().setFromPoints(m);const ln=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xf0c84a,depthTest:false}));ln.renderOrder=30;g.add(ln);
+  const d=m[0].distanceTo(m[1]),dh=Math.hypot(m[1].x-m[0].x,m[1].z-m[0].z),dv=Math.abs(m[1].y-m[0].y);V3.measTxt=`${fmt(d,3)} m · horizontal ${fmt(dh,2)} · vertical ${fmt(dv,2)}`;toast('Distancia: '+V3.measTxt,4000)}else V3.measTxt='';
+ const el=$('#meas3');if(el){el.hidden=!V3.measTxt;el.textContent=V3.measTxt}V3.dirty=true}
+
+/* ---- caja de sección (como en Revit): seis caras con flechas para recortar ---- */
+function secInit(){const P=ST.P,lvs=lvOrder(),[x0,y0,x1,y1]=V3.bb,c=V3.c,t=lvs[lvs.length-1];const H=t.elev+t.h+lvOff(t)+0.6;
+ V3.sb={min:new THREE.Vector3(x0-c[0]-0.6,lvs[0].elev-1.2,y0-c[1]-0.6),max:new THREE.Vector3(x1-c[0]+0.6,H,y1-c[1]+0.6)};
+ V3.clip=[new THREE.Plane(new THREE.Vector3(1,0,0),0),new THREE.Plane(new THREE.Vector3(-1,0,0),0),new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Plane(new THREE.Vector3(0,-1,0),0),new THREE.Plane(new THREE.Vector3(0,0,1),0),new THREE.Plane(new THREE.Vector3(0,0,-1),0)];
+ if(!V3.sbG){V3.sbG=new THREE.Group();V3.scene.add(V3.sbG);V3.sbH=new THREE.Group();V3.sbG.add(V3.sbH)}secUpdate()}
+function secUpdate(){const b=V3.sb,cl=V3.clip;cl[0].constant=-b.min.x;cl[1].constant=b.max.x;cl[2].constant=-b.min.y;cl[3].constant=b.max.y;cl[4].constant=-b.min.z;cl[5].constant=b.max.z;
+ const g=V3.sbG;g.children.filter(o=>o!==V3.sbH).forEach(o=>{g.remove(o);o.geometry.dispose()});
+ const sz=b.max.clone().sub(b.min),ctr=b.min.clone().add(b.max).multiplyScalar(.5);const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(sz.x,sz.y,sz.z)),new THREE.LineBasicMaterial({color:0x46c28a,transparent:true,opacity:.9}));e.position.copy(ctr);g.add(e);
+ const H=V3.sbH;while(H.children.length){const o=H.children.pop();o.traverse(q=>{if(q.geometry)q.geometry.dispose()})}
+ const s=Math.max(0.5,Math.min(2.2,Math.max(sz.x,sz.y,sz.z)*0.05));const mk=(ax,side,col)=>{const grp=new THREE.Group();const m=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(s*0.28,s*0.6,16),m);cone.position.y=s*0.55;const stem=new THREE.Mesh(new THREE.CylinderGeometry(s*0.07,s*0.07,s*0.5,8),m);stem.position.y=s*0.25;grp.add(cone,stem);
+  const pick=new THREE.Mesh(new THREE.BoxGeometry(s*0.8,s*1.1,s*0.8),new THREE.MeshBasicMaterial({visible:false}));pick.position.y=s*0.5;grp.add(pick);
+  const dir=new THREE.Vector3();dir[ax]=side;grp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);const pos=ctr.clone();pos[ax]=side>0?b.max[ax]:b.min[ax];grp.position.copy(pos);grp.userData={ax,side};grp.children.forEach(q=>q.renderOrder=40);H.add(grp)};
+ mk('x',1,0x3f8cff);mk('x',-1,0x3f8cff);mk('y',1,0x46c28a);mk('y',-1,0x46c28a);mk('z',1,0xff5a6b);mk('z',-1,0xff5a6b);applyClip();V3.dirty=true}
+function secDrag(e,d){const rc=ray3(e),b=V3.sb,ax=d.ax;const axis=new THREE.Vector3();axis[ax]=1;const ctr=b.min.clone().add(b.max).multiplyScalar(.5);const camDir=new THREE.Vector3();V3.cam.getWorldDirection(camDir);
+ const n=axis.clone().cross(camDir).cross(axis).normalize();if(n.lengthSq()<1e-6)return;const pl=new THREE.Plane().setFromNormalAndCoplanarPoint(n,ctr);const p=new THREE.Vector3();if(!rc.ray.intersectPlane(pl,p))return;
+ const v=p[ax];if(d.side>0)b.max[ax]=Math.max(b.min[ax]+0.3,v);else b.min[ax]=Math.min(b.max[ax]-0.3,v);secUpdate()}
+function applyClip(){const on=VOPT.sec&&V3.clip;V3.root.traverse(o=>{if(!o.material)return;(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{const want=on?V3.clip:null;if(m.clippingPlanes!==want){m.clippingPlanes=want;m.needsUpdate=true}})});if(V3.sbG)V3.sbG.visible=!!on;V3.dirty=true}
+function setSec(on){VOPT.sec=on;if(on&&(!V3.sb||V3.sbFor!==V3.builtFor)){secInit();V3.sbFor=V3.builtFor}applyClip();renderSide3()}
+
+/* ---- estilo visual: líneas ocultas (como Revit), sombreado, rayos X ---- */
+function applyStyle(){if(!V3.lv)return;const st=VOPT.style;V3.scene.background=new THREE.Color(st==='lineas'?'#20262f':'#0e1620');
+ const face=V3.faceMat||(V3.faceMat=new THREE.MeshBasicMaterial({color:0x2b323d,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+ const xray=V3.xrayMat||(V3.xrayMat=new THREE.MeshBasicMaterial({color:0x9fb3c6,transparent:true,opacity:.14,depthWrite:false}));
+ const edgeM=V3.edgeMat||(V3.edgeMat=new THREE.LineBasicMaterial({color:0xdde5ee}));
+ const groups=[];Object.values(V3.lv).forEach(L=>{if(L.st)groups.push(L.st);groups.push(L.walls)});if(V3.roof)groups.push(V3.roof);if(V3.ifcG)groups.push(V3.ifcG);
+ groups.forEach(g=>g.traverse(o=>{if(!o.isMesh||o.userData.isEdge)return;const m0=o.userData.m0||o.material;if(!o.userData.m0)o.userData.m0=m0;if(Array.isArray(m0)||(m0.map))return;
+  if(st!=='sombreado'&&!o.userData.edges&&o.geometry.attributes.position.count<1500000){const ls=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,28),edgeM);ls.userData.isEdge=true;o.add(ls);o.userData.edges=ls}
+  if(o.userData.edges)o.userData.edges.visible=st!=='sombreado';
+  o.material=st==='sombreado'?m0:st==='rayosx'?xray:(m0.transparent&&m0.opacity<0.6?m0:face)}));
+ applyClip();V3.dirty=true}
+
+/* ---- reconstruir el 3D tras una edición (sin recalcular instalaciones) ---- */
+function rebuild3DStatic(){if(!V3.lv||ST.view!=='modelo'){return}const ids=Object.keys(V3.lv),now=ST.P.levels.map(l=>l.id);
+ if(ids.length!==now.length||now.some(id=>!V3.lv[id])){show3D(true);return}
+ ST.P.levels.forEach(l=>{const L=V3.lv[l.id];L.l=l;if(L.st){L.g.remove(L.st);disposeGroup(L.st)}const lvs=lvOrder();buildLevelStatic(l,L.g,V3.c,lvs[lvs.indexOf(l)+1]);buildWalls(l)});
+ buildRoof();applyView();applyStyle();drawSel3();renderSel3()}
+
+/* ---- barra de herramientas del 3D ---- */
+function mount3DTools(){const stage=$('#c3d')&&$('#c3d').parentElement;if(!stage||$('#tb3'))return;const d=document.createElement('div');d.className='tb3';d.id='tb3';
+ d.innerHTML=`${[['sel','↖ Seleccionar'],['move','✥ Mover'],['copy','⧉ Copiar'],['measure','📐 Medir']].map(([k,n])=>`<button type="button" class="t3" data-t3="${k}" aria-pressed="${V3.tool3===k}">${n}</button>`).join('')}
+  <span class="sep"></span><button type="button" class="t3" data-t3x="sec" aria-pressed="${VOPT.sec}" title="Caja de sección: arrastra las flechas para recortar el modelo">▣ Caja de sección</button>
+  <select class="t3" data-t3s aria-label="Estilo visual">${[['lineas','Líneas ocultas'],['sombreado','Sombreado'],['rayosx','Rayos X']].map(([k,n])=>`<option value="${k}"${VOPT.style===k?' selected':''}>${n}</option>`).join('')}</select>
+  <span class="sep"></span><button type="button" class="t3" data-t3x="undo" title="Ctrl+Z">↶</button><button type="button" class="t3" data-t3x="redo" title="Ctrl+Y">↷</button>`;
+ stage.appendChild(d);const s=document.createElement('div');s.className='sel3';s.id='sel3';s.hidden=true;stage.appendChild(s);const m=document.createElement('div');m.className='meas3';m.id='meas3';m.hidden=true;stage.appendChild(m);
+ d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t3)setTool3(b.dataset.t3);const x=b.dataset.t3x;if(x==='sec')setSec(!VOPT.sec);if(x==='undo')undo();if(x==='redo')redo();$$('[data-t3x="sec"]').forEach(q=>q.setAttribute('aria-pressed',String(VOPT.sec)))});
+ d.addEventListener('change',e=>{if(e.target.dataset.t3s!==undefined){VOPT.style=e.target.value;applyStyle()}});
+ s.addEventListener('click',e=>{const b=e.target.closest('[data-t3a]');if(!b)return;const a=b.dataset.t3a;if(a==='move')setTool3('move');if(a==='copy')setTool3('copy');if(a==='rot')rot3();if(a==='del'){delSelection();rebuild3DStatic()}if(a==='plan')showView('plano')})}
+function setTool3(t){V3.tool3=t;$$('[data-t3]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t3===t)));if(t!=='measure'){V3.meas=null;if(V3.measG)drawMeas3()}
+ const H={sel:'Clic para seleccionar (Mayús+clic suma). Arrastra para girar.',move:'Arrastra sobre el piso para mover lo seleccionado. Orto (F8) restringe a ejes.',copy:'Arrastra para colocar una copia de lo seleccionado.',measure:'Clic en dos puntos del modelo para medir.'};toast(H[t],2200)}
+mount3DTools();
+{const _b=build3D;build3D=function(R){_b(R);if(VOPT.sec){secInit();V3.sbFor=V3.builtFor}applyStyle();drawSel3();renderSel3()}}
+{const _a=applyView;applyView=function(){_a();if(VOPT.sec)applyClip()}}
+
+// aparatos del catálogo ampliado: volumen a escala con su giro
+const FX3H={urinario:[.35,.6],bidet:[0,.4],tina:[0,.55],lav_doble:[.8,.12],lavavajillas:[0,.85],sumidero:[0,.02],llave_jardin:[.4,.15],bebedero:[.7,.25],lavadero_doble:[0,.85],calefont:[1.3,.6],secadora:[0,.85],horno:[0,.9],refrigerador:[0,1.8],aire_ac:[2.1,.3],bomba:[0,.4],toma_extra:[.3,.08],luminaria:[-1,.05]};
+const FX3_OLD=new Set(['wc','lav','ducha','lavaplatos','cocina','lavadora','lavadero','terma','extractor']);
+function fx3(l,f,g,c){if(FX3_OLD.has(f.type))return fixture3D(l,f,g,c);const mats=M3(),s=fxSize(f),hh=FX3H[f.type]||[0,.5];const z0=hh[0]<0?l.h-0.06:hh[0];
+ box(s[0],hh[1],s[1],f.type==='tina'||f.type==='bidet'||f.type==='urinario'||f.type==='lav_doble'||f.type==='bebedero'?mats.fix:mats.fix,f.x-c[0],l.elev+z0+hh[1]/2,f.y-c[1],g);
+ if(f.type==='tina')box(s[0]-.16,.04,s[1]-.16,mats.dark,f.x-c[0],l.elev+hh[1]+.005,f.y-c[1],g)}
+{const _bw=buildWalls;buildWalls=function(l){_bw(l);const L=V3.lv&&V3.lv[l.id];if(!L)return;const g=L.walls,mats=M3(),c=V3.c;
+ if(VOPT.walls!=='none'&&(l.wallsUser||[]).length){(l.wallsUser||[]).forEach(w=>{const Lw=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(Lw<0.02)return;const H=Math.min(VOPT.walls==='cut'?VOPT.cut:99,w.h||l.h);
+   const m=new THREE.Mesh(new THREE.BoxGeometry(Lw,H,w.t||0.15),VOPT.walls==='cut'?mats.wall:mats.wallT);m.position.set((w.x1+w.x2)/2-c[0],l.elev+H/2,(w.y1+w.y2)/2-c[1]);m.rotation.y=-Math.atan2(w.y2-w.y1,w.x2-w.x1);g.add(m)});mergeStatic(g)}
+ clearTimeout(V3.stT);V3.stT=setTimeout(()=>applyStyle(),0)}}

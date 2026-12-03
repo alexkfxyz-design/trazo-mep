@@ -10,8 +10,27 @@ const FX={
  lavadero:{n:'Lavadero',ab:'LD',dr:1,cold:1,hot:0,zs:0.9},
  terma:{n:'Terma / termo eléctrico',ab:'TE',cold:1,heater:1,zs:1.6,el:1},
  cocina:{n:'Cocina eléctrica',ab:'CE',el:1},
- extractor:{n:'Extractor',ab:'EX',vent:1}
+ extractor:{n:'Extractor',ab:'EX',vent:1},
+ // catálogo ampliado: valores propios (ud, ug, dmin, va) cuando la normativa no los trae
+ urinario:{n:'Urinario',ab:'UR',dr:1,cold:1,hot:0,zs:0.6,ud:2,ug:2.5,dmin:50,g:'san'},
+ bidet:{n:'Bidé',ab:'BD',dr:1,cold:1,hot:1,zs:0.3,ud:2,ug:1,dmin:40,g:'san'},
+ tina:{n:'Tina / bañera',ab:'TI',dr:1,cold:1,hot:1,zs:0.6,ud:3,ug:2,dmin:50,g:'san'},
+ lav_doble:{n:'Lavamanos doble',ab:'L2',dr:1,cold:1,hot:1,zs:0.55,ud:2,ug:1.5,dmin:40,g:'san'},
+ lavavajillas:{n:'Lavavajillas',ab:'LJ',dr:1,cold:1,hot:0,zs:0.5,ud:2,ug:1.5,dmin:40,el:1,va:1800,ded:1,g:'coc'},
+ sumidero:{n:'Sumidero / rejilla de piso',ab:'SP',dr:1,cold:0,hot:0,zs:0,ud:1,dmin:50,g:'san'},
+ llave_jardin:{n:'Llave de jardín',ab:'LL',cold:1,hot:0,zs:0.5,ug:1,g:'san'},
+ bebedero:{n:'Bebedero',ab:'BB',dr:1,cold:1,hot:0,zs:0.9,ud:1,ug:0.5,dmin:40,g:'san'},
+ lavadero_doble:{n:'Lavadero doble',ab:'LDD',dr:1,cold:1,hot:1,zs:0.9,ud:3,ug:2,dmin:50,g:'lav'},
+ calefont:{n:'Calefón a gas',ab:'CF',cold:1,heater:1,zs:1.4,g:'coc'},
+ secadora:{n:'Secadora',ab:'SC',el:1,va:2500,ded:1,g:'lav'},
+ horno:{n:'Horno eléctrico',ab:'HO',el:1,va:2500,ded:1,g:'coc'},
+ refrigerador:{n:'Refrigerador',ab:'RF',el:1,va:300,g:'coc'},
+ aire_ac:{n:'Aire acondicionado',ab:'AA',el:1,va:1500,ded:1,g:'ele'},
+ bomba:{n:'Bomba de agua',ab:'BO',el:1,va:750,ded:1,g:'ele'},
+ toma_extra:{n:'Tomacorriente adicional',ab:'TC',el:1,va:180,g:'ele'},
+ luminaria:{n:'Luminaria adicional',ab:'LU',el:1,va:60,luz:1,g:'ele'}
 };
+const FX_GROUPS={san:'Baño y sanitarios',coc:'Cocina',lav:'Lavandería',ele:'Electricidad y equipos'};
 const PTS={medidor:'Medidor de agua',salida:'Salida a red de desagüe',tablero:'Tablero eléctrico',ducto:'Ducto vertical (shaft)'};
 const SYS=[
  {key:'drain',n:1,name:'Desagüe y ventilación',short:'Desagüe'},
@@ -92,11 +111,12 @@ function makeGrid(l,P){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;con
   xy(c){return [rnd2(x0+(c%nx)*CELL),rnd2(y0+((c/nx)|0)*CELL)]}}}
 
 const SYSP={drain:{turn:6,cross:5,ext:3},water:{turn:2,cross:2,ext:2.5},power:{turn:1.2,cross:1,ext:2.5},vent:{turn:4,cross:3,ext:3},fire:{turn:3,cross:2,ext:2.5}};
-function costMap(G,sys,occ,own){const c=new Float32Array(G.N),p=SYSP[sys],av=G.avoid;
+function costMap(G,sys,occ,own){const c=new Float32Array(G.N),p=SYSP[sys],av=G.avoid;const AVOID_CUR=AVOID[NET_SYS[sys]||sys];
  for(let k=0;k<G.N;k++){let v=1;const r=G.room[k];
   if(r<0)v=p.ext;else{const t=G.l.rooms[r].type;
    if(sys==='drain'){if(t==='dormitorio'||t==='estudio')v=3;else if(t==='bano'||t==='cocina'||t==='lavanderia'||t==='pasillo')v=0.8}
    if((sys==='water'||sys==='power'||sys==='fire')&&G.near[k])v=0.55}
+  if(r>=0&&AVOID_CUR&&AVOID_CUR.length){const nm=G.l.rooms[r].name.toLowerCase();if(AVOID_CUR.some(a=>nm===a||nm.includes(a)))v+=40}
   if(occ[k]&~own)v+=1.5;if(sys==='power'&&(occ[k]&own))v*=0.6;if(av&&(av[k]&~own))v+=25;c[k]=v}
  return c}
 const RB={S:0,dist:null,prev:null,stamp:null,cur:0};
@@ -178,7 +198,19 @@ function extNorm(N){const X=JSON.parse(JSON.stringify(N));
   const il=X.elec.interruptores[X.elec.interruptores.length-1];(awg?[70,80,100,125,150,175,200,225,250]:[80,100,125,160,200,250]).forEach(b=>{if(b>il)X.elec.interruptores.push(b)})}
  if(X.vent&&X.vent.diams){const l=X.vent.diams[X.vent.diams.length-1];[200,250,315,400,500].forEach(d=>{if(d>l)X.vent.diams.push(d)})}
  return X}
-function compute(P,N,opts={}){N=extNorm(N);
+// instrucciones de los agentes (chat): ajustes sobre la normativa y recintos a evitar
+let AVOID={};
+function applyAgents(P,N){const A=P.agents||{};AVOID={};
+ for(const g of ['drain','water','power','vent','fire']){const c=A[g];if(!c)continue;if(c.avoid&&c.avoid.length)AVOID[g]=c.avoid.map(x=>String(x).toLowerCase())}
+ const d=A.drain||{},w=A.water||{},e=A.power||{},v=A.vent||{};
+ if(d.pend){N.desague.pend_peq=d.pend;N.desague.pend_gra=Math.min(d.pend,N.desague.pend_gra||d.pend)}if(d.material)N.desague.material=d.material;
+ if(d.dmin){const f=N.desague.diam.filter(x=>x[0]>=d.dmin);if(f.length)N.desague.diam=f}
+ if(w.material)N.agua.material=w.material;if(w.dmin){const f=N.agua.diams.filter(x=>x[1]>=w.dmin-0.5);if(f.length)N.agua.diams=f}if(w.v_max)N.agua.v_max=w.v_max;
+ if(e.max_tomas)N.elec.max_tomas=e.max_tomas;if(e.max_luz)N.elec.max_luz=e.max_luz;if(e.cable)N.elec.cable=e.cable;if(e.caida_max)N.elec.caida_max=e.caida_max;
+ if(e.sec_min){N.elec.sec_min_tomas=Math.max(N.elec.sec_min_tomas,e.sec_min);N.elec.sec_min_luz=Math.max(N.elec.sec_min_luz,e.sec_min)}
+ if(v.dmin){const f=N.vent.diams.filter(x=>x>=v.dmin);if(f.length)N.vent.diams=f}
+ if(A.fire&&A.fire.rociadores!==undefined)N.incendio.rociadores=!!A.fire.rociadores}
+function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
  const R={checks:[],fixes:[],bom:[],circuits:[],logs:[],ev:{drain:0,water:0,power:0,vent:0,fire:0},D2:{drain:[],water:[],power:[],vent:[],fire:[]},nodes:[],stats:{},norm:N.id,normName:N.nombre,totals:{}};
  const lv=P.levels.slice().sort((a,b)=>a.elev-b.elev);
  if(!lv.length){R.error='El proyecto no tiene niveles.';return R}
@@ -216,7 +248,7 @@ function compute(P,N,opts={}){N=extNorm(N);
 
  /* ===== Agente 1 · Desagüe ===== */
  {const nd=N.desague,st={n:0};
-  const udOf=f=>+(nd.ud[f.type]||0),dminFx={wc:nd.d_min_wc,lav:40,ducha:50,lavaplatos:50,lavadora:50,lavadero:50};
+  const udOf=f=>+(nd.ud[f.type]??FX[f.type].ud??0),dminFx={wc:nd.d_min_wc,lav:40,ducha:50,lavaplatos:50,lavadora:50,lavadero:50};Object.keys(FX).forEach(k=>{if(dminFx[k]==null&&FX[k].dmin)dminFx[k]=FX[k].dmin});
   const pend=d=>d<=nd.d_lim?nd.pend_peq:nd.pend_gra;
   const diamUD=u=>{for(const [d,m] of nd.diam)if(u<=m)return d;return nd.diam[nd.diam.length-1][0]};
   const ventLim=d=>{let best=nd.vent_dist[0][1];for(const [dd,m] of nd.vent_dist)if(dd<=d)best=m;return best};
@@ -311,7 +343,7 @@ function compute(P,N,opts={}){N=extNorm(N);
   R.stats.vent=[extractors.length?`${extractors.length} extractores · ${fmt(Ltot,1)} m de ducto`:'Sin extracción mecánica requerida',`${nNeed} recintos sin ventana`]}
 
  /* ===== Agente 2 · Agua fría y caliente ===== */
- {const na=N.agua,st={n:0};const ugOf=f=>+(na.ug[f.type]||0);const Q=u=>interp(HUNTER,u);
+ {const na=N.agua,st={n:0};const ugOf=f=>+(na.ug[f.type]??FX[f.type].ug??0);const Q=u=>interp(HUNTER,u);
   const dsel=q=>{for(const [nm,di] of na.diams){const v=q/1000/(Math.PI*(di/1000)**2/4);if(v<=na.v_max)return di}return na.diams[na.diams.length-1][1]};
   const nom=di=>(na.diams.find(x=>x[1]===di)||['?'])[0];
   const hf=(L,q,di)=>q<=0?0:10.67*L*Math.pow(q/1000,1.852)/(Math.pow(na.c_hw,1.852)*Math.pow(di/1000,4.87));
@@ -319,7 +351,7 @@ function compute(P,N,opts={}){N=extNorm(N);
   const mLv=lvOf(pts.medidor.lv);let vmax=0,Lc=0,Lh=0,nPts=0,elb=0,tee=0;const lenC={},lenH={};
   const coldFx=l=>l.fixtures.filter(f=>FX[f.type]&&(FX[f.type].cold));
   const hotFx=l=>l.fixtures.filter(f=>FX[f.type]&&FX[f.type].hot);
-  const heater=(()=>{for(const l of lv)for(const f of l.fixtures)if(f.type==='terma')return {l,f};return null})();
+  const heater=(()=>{for(const l of lv)for(const f of l.fixtures)if(FX[f.type].heater)return {l,f};return null})();
   const runNet=(kind,l,root,terms,lenBy)=>{const g=G[l.id],cost=costMap(g,'water',occ[l.id],BIT.water),T=buildTree(g,'water',root,terms,cost,st,occ[l.id],BIT.water);
    const dOf=c=>dsel(Q(T.load[c]));const S=treeSegs(T,dOf);elb+=S.elbows;tee+=S.tees;
    S.segs.forEach(s=>{lenBy[s.d]=(lenBy[s.d]||0)+s.len;vmax=Math.max(vmax,vel(Q(s.load),s.d))});
@@ -329,8 +361,8 @@ function compute(P,N,opts={}){N=extNorm(N);
   // agua fría: cada nivel se divide por ducto; un montante por ducto
   const nets={};const sLoad=SHS.map(()=>0);let shaftLoad=0;
   for(const l of lv){if(l===mLv)continue;const fx=coldFx(l);if(!fx.length)continue;const g=G[l.id];nets[l.id]=[];
-   split(fx,f=>[f.x,f.y]).forEach((fp,i)=>{if(!fp.length)return;const terms=fp.map(f=>({c:g.cell(f.x,f.y),load:f.type==='terma'?0:ugOf(f),f}));const n=runNet('cold',l,shc(l,'cold',i),terms,lenC);n.load=terms.reduce((a,t)=>a+t.load,0);n.si=i;nets[l.id].push(n);sLoad[i]+=n.load;shaftLoad+=n.load})}
-  {const g=G[mLv.id],fx=coldFx(mLv),terms=fx.map(f=>({c:g.cell(f.x,f.y),load:f.type==='terma'?0:ugOf(f),f}));SHS.forEach((s,i)=>{if(sLoad[i]>0)terms.push({c:shc(mLv,'cold',i),load:sLoad[i],shaft:true})});
+   split(fx,f=>[f.x,f.y]).forEach((fp,i)=>{if(!fp.length)return;const terms=fp.map(f=>({c:g.cell(f.x,f.y),load:FX[f.type].heater?0:ugOf(f),f}));const n=runNet('cold',l,shc(l,'cold',i),terms,lenC);n.load=terms.reduce((a,t)=>a+t.load,0);n.si=i;nets[l.id].push(n);sLoad[i]+=n.load;shaftLoad+=n.load})}
+  {const g=G[mLv.id],fx=coldFx(mLv),terms=fx.map(f=>({c:g.cell(f.x,f.y),load:FX[f.type].heater?0:ugOf(f),f}));SHS.forEach((s,i)=>{if(sLoad[i]>0)terms.push({c:shc(mLv,'cold',i),load:sLoad[i],shaft:true})});
    const n=runNet('cold',mLv,g.cell(pts.medidor.x,pts.medidor.y),terms,lenC);n.si=-1;nets[mLv.id]=[n];
    vert('cold',mLv.id,pts.medidor.x,pts.medidor.y,mLv.elev+0.3,Zs.cold(mLv),0.012,20);lenC[n.dOf(n.T.root)]=(lenC[n.dOf(n.T.root)]||0)+Zs.cold(mLv)-mLv.elev-0.3;
    node('water','pt',mLv,pts.medidor.x,pts.medidor.y,'Medidor')}
@@ -362,7 +394,7 @@ function compute(P,N,opts={}){N=extNorm(N);
   // agua caliente
   const hotAll=lv.flatMap(l=>hotFx(l).map(f=>({l,f})));let hotMax=0,hotAt='';
   if(hotAll.length&&!heater)ck('water','Equipo de agua caliente',na.ref,'no hay terma','requerido','fail','agrega una terma o calentador en el plano');
-  if(hotAll.length&&heater){const hL=heater.l;let hShaft=0;const hn={};const heaters=lv.flatMap(l=>l.fixtures.filter(f=>f.type==='terma').map(f=>({l,f})));const local=l=>heaters.filter(h=>h.l===l);
+  if(hotAll.length&&heater){const hL=heater.l;let hShaft=0;const hn={};const heaters=lv.flatMap(l=>l.fixtures.filter(f=>FX[f.type].heater).map(f=>({l,f})));const local=l=>heaters.filter(h=>h.l===l);
    const hT=(g,f)=>({c:g.cell(f.x+0.1,f.y),load:ugOf(f)*0.75,f});
    for(const l of lv){if(local(l).length)continue;const fx=hotFx(l);if(!fx.length)continue;const g=G[l.id];const terms=fx.map(f=>hT(g,f));const n=runNet('hot',l,shc(l,'hot'),terms,lenH);n.via=true;hn[l.id]=[n];hShaft+=terms.reduce((a,t)=>a+t.load,0)}
    let mainN=null;
@@ -409,8 +441,8 @@ function compute(P,N,opts={}){N=extNorm(N);
      add(l,'toma',px,py,ne.va_toma,r,'Toma');continue}
     const per=[[r.x0+i,r.y0+i],[r.x1-i,r.y0+i],[r.x1-i,r.y1-i],[r.x0+i,r.y1-i],[r.x0+i,r.y0+i]];const PL=2*(w+h-4*i);
     for(let k=0;k<nt;k++){let s=PL*(k+0.5)/nt;for(let e=1;e<per.length;e++){const [ax,ay]=per[e-1],[bx,by]=per[e],L=Math.hypot(bx-ax,by-ay);if(s<=L){add(l,'toma',ax+(bx-ax)*s/L,ay+(by-ay)*s/L,ne.va_toma,r,'Toma');break}s-=L}}}
-   for(const f of l.fixtures){if(!['cocina','terma','lavadora'].includes(f.type))continue;const r=roomOfPt(l,f.x,f.y)||{name:l.name};
-    if(ne.ded[f.type])add(l,'ded',f.x,f.y,ne.va[f.type],r,FX[f.type].n,f.type);else add(l,'toma',f.x,f.y,ne.va[f.type],r,FX[f.type].n)}}
+   for(const f of l.fixtures){const D=FX[f.type];if(!D||!D.el||f.type==='extractor')continue;const r=roomOfPt(l,f.x,f.y)||{name:l.name};const va=ne.va[f.type]??D.va??500,ded=ne.ded[f.type]??D.ded;
+    if(D.luz)add(l,'luz',f.x,f.y,va,r,D.n);else if(ded)add(l,'ded',f.x,f.y,va,r,D.n,f.type);else add(l,'toma',f.x,f.y,va,r,D.n)}}
   extractors.forEach(e=>add(e.l,'luz',e.x-0.25,e.y,ne.va.extractor,{name:e.room},'Extractor'));
   // circuitos
   const circs=[];const chunk=(arr,n)=>{const o=[];for(let i=0;i<arr.length;i+=n)o.push(arr.slice(i,i+n));return o};

@@ -15,6 +15,7 @@ Trazo MEP toma las plantas de una vivienda o de un edificio (PDF, DXF, DWG, mode
 - **Dibujo tipo CAD**: línea de comandos con alias de AutoCAD (L, REC, PL, M, CO, RO, MI, AR, E, DI, DIM, T…), referencias a objetos (extremo, punto medio, centro, cercano), modo orto (F8), selección por ventana y por captura, muros libres, cotas, textos, ambientes poligonales y catálogo de más de 30 aparatos (inodoro, urinario, bidé, tina, lavamanos doble, calefón, lavavajillas, sumidero, aire acondicionado, luminarias…).
 - **Atajos**: Ctrl+Z / Ctrl+Y (deshacer / rehacer), Ctrl+C / Ctrl+X / Ctrl+V (también entre pisos), Ctrl+A, Supr, flechas para desplazar, R para girar, en el plano y en el 3D.
 - **3D tipo Revit**: estilos líneas ocultas, sombreado y rayos X; caja de sección con flechas para cortar en planta y en elevación; seleccionar, mover, copiar, girar y medir directamente en el 3D (funciona también antes de calcular).
+- **Modo presentación**: secuencia animada para mostrar el proyecto a un cliente: los agentes trazan cada sistema sobre el plano con su cursor y etiqueta, el coordinador marca los cruces corregidos, el plano se levanta en 3D, recorrido de cámara bajo el cielo raso y panel de resumen con cifras, problemas corregidos y auditoría por artículo de norma. Botón «Grabar video» (WebM 1920×1080). Estilo visual «Maqueta» (fondo claro, muros de vidrio, redes en colores vivos).
 - **Chat con los agentes**: instrucciones en lenguaje natural para cada agente («no pases desagüe por el dormitorio 1», «PVC de 110 mínimo», «máximo 6 tomas por circuito»…); se aplican como reglas al recalcular.
 - **Edificios**: un ducto vertical por grupo de baños y cocinas (editable, se pueden agregar más), montantes por ducto, equipo de presión (hidropack) y válvulas reductoras cuando la altura lo exige, subtableros por piso con alimentadores, shafts colectivos de extracción, colectores y diámetros mayores cuando la normativa se queda corta. Proyectos de cientos de recintos se calculan en segundos y el 3D muestra cada piso por separado si se quiere.
 - Para imágenes o PDF escaneados: subir como fondo, calibrar y usar **Detectar ambientes** (usa IA para leer los nombres).
@@ -41,6 +42,7 @@ public/
   js/app.js           Agentes, verificaciones, metrados, normativas, proyectos
   js/chat-agentes.js  Chat con instrucciones para cada agente
   js/ifc.js           Importación de modelos 3D IFC
+  js/presentacion.js  Modo presentación, estilo Maqueta y grabación de video
   vendor/             Lectores DWG (libredwg-web) e IFC (web-ifc)
   assets/planos/      Plantas del proyecto de ejemplo
 firebase.json         Configuración de Firebase Hosting

@@ -1,7 +1,7 @@
 /* ================= Trazo MEP · interfaz (resultados, normativas, proyectos) ================= */
 const SYS_COL={drain:'--drain',water:'--cold',power:'--power',vent:'--vent',fire:'--fire'};
 const STL={ok:'Cumple',fix:'Corregido',info:'Informativo',warn:'Advertencia',fail:'No cumple'};
-const sysName=k=>k==='coord'?'Coordinación':(SYS.find(s=>s.key===k)||{}).short||k;
+const sysName=k=>k==='coord'?'Coordinación':k==='plano'?'Plano':(SYS.find(s=>s.key===k)||{}).short||k;
 
 /* ---------- Vista de agentes ---------- */
 function renderCalc(anim=true){const box=$('#calc');const R=ST.R;
@@ -14,6 +14,7 @@ function renderCalc(anim=true){const box=$('#calc');const R=ST.R;
   <div class="bars">${SYS.map(s=>{const n=R.checks.filter(c=>c.sys===s.key).length;return `<div class="bar-row"><span class="row" style="gap:7px;flex-wrap:nowrap"><span class="sw" style="background:var(${SYS_COL[s.key]})"></span>Agente ${s.n} · ${s.short}</span><div class="bar"><i id="bar-${s.key}" style="background:var(${SYS_COL[s.key]})"></i></div><span class="v" id="bv-${s.key}">0 / ${n}</span></div>`}).join('')}</div>
   <div class="big"><b id="totev">0</b><span>estados de ruta evaluados por los agentes</span></div>${allLv.length>4?`<label class="f">Nivel que se muestra en los agentes<select data-aglv>${allLv.map(l=>`<option value="${l.id}"${l.id===ST.agLv?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>`:''}</div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><h4>Bitácora</h4><div class="log" id="clog"></div></div></div></div>
+  ${planCard(R)}
   ${SYS.map(s=>{const ck=R.checks.filter(c=>c.sys===s.key);return `<div class="card agent" id="ag-${s.key}"><div class="info"><div class="hd"><span class="sw" style="background:var(${SYS_COL[s.key]})"></span>Agente ${s.n} · ${s.name}<span class="st" id="st-${s.key}">en espera</span></div>
    <span class="hint mono">${esc(N[{drain:'desague',water:'agua',power:'elec',vent:'vent',fire:'incendio'}[s.key]].ref)}</span>
    <div class="s1" id="s1-${s.key}">—</div><div class="s2" id="s2-${s.key}">—</div>
@@ -62,7 +63,7 @@ function renderVerif(){const box=$('#verif'),R=ST.R;if(!R||R.error){box.innerHTM
  box.innerHTML=`<div class="card"><div class="row"><h3>Verificaciones · ${esc(N.nombre)}</h3><span class="hint" style="margin-left:auto">${R.checks.length} revisiones automáticas</span></div>
   <div class="kpis"><div class="kpi"><b class="st-ok">${R.ok}</b><span>cumplen (incluye ${R.checks.filter(c=>c.st==='fix').length} corregidas por los agentes)</span></div><div class="kpi"><b class="st-warn">${R.warn}</b><span>advertencias</span></div><div class="kpi"><b class="st-fail">${R.fail}</b><span>no cumplen</span></div><div class="kpi"><b>${R.fixes.length}</b><span>correcciones aplicadas</span></div></div>
   ${diff.length?`<div><h4>Cambios respecto de ${esc(normById(ST.prevR.norm).nombre)}</h4><div class="diff">${diff.map(([l,a,b])=>`<div><span>${l}</span><b>${esc(a)} → ${esc(b)}</b></div>`).join('')}</div></div>`:''}
-  <div class="row"><div class="chips">${[['all','Todos'],...SYS.map(s=>[s.key,s.short]),['coord','Coordinación']].map(([k,n])=>`<button class="chip" type="button" data-vfs="${k}" aria-pressed="${VF.sys===k}">${n}</button>`).join('')}</div>
+  <div class="row"><div class="chips">${[['all','Todos'],['plano','Plano'],...SYS.map(s=>[s.key,s.short]),['coord','Coordinación']].map(([k,n])=>`<button class="chip" type="button" data-vfs="${k}" aria-pressed="${VF.sys===k}">${n}</button>`).join('')}</div>
    <div class="chips">${[['all','Todos'],['ok','Cumple'],['warn','Advertencia'],['fail','No cumple']].map(([k,n])=>`<button class="chip" type="button" data-vft="${k}" aria-pressed="${VF.st===k}">${n}</button>`).join('')}</div></div>
   <div class="tbl-wrap"><table><thead><tr><th>Estado</th><th>Sistema</th><th>Exigencia</th><th>Elemento</th><th>Valor calculado</th><th>Límite</th><th>Referencia</th></tr></thead><tbody>
   ${shown.map(c=>`<tr><td class="st-${c.st}">${c.st==='fail'?'✕':c.st==='warn'?'!':c.st==='fix'?'↻':'✓'} ${STL[c.st]}</td><td>${sysName(c.sys)}</td><td>${esc(c.name)}</td><td>${esc(c.where)}</td><td class="n">${esc(c.val)}</td><td class="n">${esc(c.lim)}</td><td class="hint">${esc(c.ref)}</td></tr>`).join('')||'<tr><td colspan="7" class="hint">Ninguna verificación con este filtro.</td></tr>'}${list.length>CAP?`<tr><td colspan="7" class="hint">Mostrando ${CAP} de ${list.length}: primero las que no cumplen y las advertencias. Usa los filtros por sistema o estado para ver el resto (el informe exportado las incluye todas).</td></tr>`:''}</tbody></table></div></div>
@@ -209,3 +210,8 @@ $('#fileProj').addEventListener('change',async e=>{const f=e.target.files[0];e.t
  if(last){const loc=LS.get('trazo.proyectos',{});if(loc[last])try{P=JSON.parse(loc[last].json)}catch(e){}}
  if(P&&P.id==='ejemplo-mutilla'&&!P.lot)P=null;setProject(P||clone(EXAMPLE_PROJECT));setTool('sel');showView(location.hash.slice(1)||'plano',true);
  initCaps().then(async()=>{if(ST.caps.db){await loadNorms();if(last&&!P){const list=await store.listProjects();const p=list.find(x=>x.id===last);if(p)try{setProject(JSON.parse(p.json))}catch(e){}}}})})();
+
+// revisión del plano antes de trazar: aparatos superpuestos, recintos sin puerta o sin ventana
+function planCard(R){const ck=(R.checks||[]).filter(c=>c.sys==='plano');if(!ck.length)return '';const bad=ck.filter(c=>c.st==='fail'||c.st==='warn');
+ return `<div class="card"><div class="row"><h3>Revisión del plano</h3><span class="pillst ${bad.some(c=>c.st==='fail')?'bad':bad.length?'warn':'ok'}" style="margin-left:auto">${bad.length?bad.length+' por corregir':'✓ sin observaciones'}</span></div>
+  ${bad.length?`<div class="clist">${bad.map(c=>`<div class="ci"><span class="ic" style="color:var(${c.st==='fail'?'--bad':'--warn'})">●</span><div>${esc(c.name)}: ${esc(c.val)}<small>${esc(c.where)}</small></div></div>`).join('')}</div><p class="hint">Corrige el plano y vuelve a calcular. Las ventanas y puertas se leen del dibujo.</p>`:`<p class="hint">${ck.map(c=>esc(c.where+': '+c.lim)).join(' · ')}</p>`}</div>`}

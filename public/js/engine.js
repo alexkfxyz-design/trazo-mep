@@ -44,15 +44,21 @@ const PRI={drain:7,dvent:6,vent:5,fire:4,cold:3,hot:2,power:1};
 const HUNTER=[[0,0],[1,0.08],[2,0.1],[3,0.12],[5,0.23],[10,0.43],[15,0.55],[20,0.65],[30,0.85],[40,1.0],[50,1.13],[75,1.4],[100,1.67],[150,2.1],[200,2.5],[400,3.6]];
 const interp=(T,x)=>{if(x<=T[0][0])return T[0][1];for(let i=1;i<T.length;i++)if(x<=T[i][0]){const [a,b]=T[i-1],[c,d]=T[i];return b+(d-b)*(x-a)/(c-a)}return T[T.length-1][1]};
 
+/* huella de cada aparato en planta (ancho × fondo, m) */
+const FXSYM={wc:[.45,.7],urinario:[.4,.35],bidet:[.38,.55],lav:[.55,.45],lav_doble:[1.2,.5],ducha:[.9,.9],tina:[1.6,.7],lavaplatos:[1.0,.55],lavadero:[.6,.55],lavadero_doble:[1.1,.55],
+ lavadora:[.6,.6],secadora:[.6,.6],lavavajillas:[.6,.6],cocina:[.6,.6],horno:[.6,.6],refrigerador:[.7,.7],terma:[.5,.5],calefont:[.4,.3],extractor:[.28,.28],sumidero:[.16,.16],
+ llave_jardin:[.16,.16],bebedero:[.4,.32],aire_ac:[.9,.25],bomba:[.35,.35],toma_extra:[.2,.12],luminaria:[.25,.25]};
+function fxFoot(f){const s=FXSYM[f.type]||[.4,.4];const r=((f.rot||0)%180+180)%180;return r===90?[s[1],s[0]]:s}
+
 /* ---------- Normativas de referencia ---------- */
 const NOTA_REF='Valores de referencia cargados por NexusCode Systems para la demostración. Verifica cada valor con la versión vigente de la norma antes de usarlos en un proyecto real.';
 const BUILTIN_NORMS=[
-{id:'cl-ridaa',builtin:true,nombre:'Chile · RIDAA / NCh Elec. 4/2003 / OGUC',pais:'Chile',version:'Referencial 2026',nota:NOTA_REF,fuentes:[],
- desague:{ref:'RIDAA · alcantarillado domiciliario',material:'PVC sanitario',pend_peq:3,pend_gra:1,d_lim:75,prof_ini:0.3,prof_max:1.0,entrepiso:0.30,d_min_wc:100,
+{id:'cl-ridaa',builtin:true,nombre:'Chile · RIDAA / Decreto 8 (pliegos RIC) / OGUC',pais:'Chile',version:'Referencial 2026',nota:NOTA_REF+' Electricidad: la NCh Elec. 4/2003 fue reemplazada por el Decreto 8 y los pliegos técnicos RIC (RIC N°02 tableros, N°03 alimentadores y demanda, N°04 conductores, N°05 protecciones, N°10 uso general). Las referencias ya apuntan a los RIC, pero los valores eléctricos de esta ficha siguen siendo los heredados y están en revisión.',fuentes:[{nombre:'Decreto 8 · Reglamento de seguridad de las instalaciones de consumo de energía eléctrica',url:'https://www.bcn.cl/leychile/navegar?idNorma=1143069'},{nombre:'Resolución que dicta los pliegos técnicos RIC',url:'https://www.bcn.cl/leychile/navegar?idNorma=1154442'}],
+ desague:{ref:'RIDAA · alcantarillado domiciliario',material:'PVC sanitario',pend_peq:3,pend_gra:3,d_lim:75,prof_ini:0.3,prof_max:1.0,entrepiso:0.30,d_min_wc:100,
   ud:{wc:4,lav:1,ducha:2,lavaplatos:2,lavadora:3,lavadero:3},diam:[[40,2],[50,4],[75,12],[100,160],[150,620]],vent_dist:[[40,1.5],[50,1.8],[75,2.4],[100,3.0]]},
  agua:{ref:'RIDAA · agua potable domiciliaria',material:'Cobre tipo L / PPR',p_min:4,p_max:70,v_max:2.5,c_hw:140,f_acc:1.2,l_max_caliente:15,
   ug:{wc:3,lav:1,ducha:2,lavaplatos:3,lavadora:3,lavadero:3},diams:[['½"',13.8],['¾"',19.9],['1"',26.0],['1¼"',32.1]]},
- elec:{ref:'NCh Elec. 4/2003',cable:'Conductor THHN / EVA',tension:220,tension_ded:220,caida_max:3,sec_min_luz:1.5,sec_min_tomas:2.5,max_luz:15,max_tomas:10,va_luz:100,va_toma:150,m2_luz:12,tomas_cada_m:0,
+ elec:{ref:'Decreto 8 · pliegos RIC',ref_ug:'RIC N°10',ref_dem:'RIC N°03',ref_cond:'RIC N°04',ref_prot:'RIC N°05',ref_tab:'RIC N°02',revision:true,polos_tm:1,cable:'Conductor THHN / EVA',tension:220,tension_ded:220,caida_max:3,sec_min_luz:1.5,sec_min_tomas:2.5,max_luz:15,max_tomas:10,va_luz:100,va_toma:150,m2_luz:12,tomas_cada_m:0,
   va:{cocina:4000,terma:1500,lavadora:1000,extractor:40},diferencial:true,dist_toma_ducha:0.6,
   tomas_min:{dormitorio:3,sala:3,comedor:2,cocina:3,bano:1,lavanderia:2,pasillo:1,closet:0,estudio:3,balcon:0,local:4,tecnico:1},
   ded:{cocina:true,terma:true,lavadora:true,tomas_cocina:false,tomas_bano:false},
@@ -64,7 +70,7 @@ const BUILTIN_NORMS=[
   ud:{wc:4,lav:2,ducha:3,lavaplatos:3,lavadora:3,lavadero:3},diam:[[40,3],[50,6],[75,20],[100,160],[150,620]],vent_dist:[[40,1.1],[50,1.5],[75,1.8],[100,3.0]]},
  agua:{ref:'RNE IS.010 · agua fría y caliente',material:'PPR / CPVC',p_min:2,p_max:50,v_max:3,c_hw:150,f_acc:1.2,l_max_caliente:15,
   ug:{wc:3,lav:1,ducha:2,lavaplatos:3,lavadora:3,lavadero:3},diams:[['½"',15.8],['¾"',20.9],['1"',26.6],['1¼"',35.1]]},
- elec:{ref:'CNE-Utilización · RNE EM.010',cable:'Conductor LSOH-80',tension:220,tension_ded:220,caida_max:2.5,sec_min_luz:2.5,sec_min_tomas:4,max_luz:12,max_tomas:12,va_luz:100,va_toma:180,m2_luz:12,tomas_cada_m:0,
+ elec:{ref:'CNE-Utilización · RNE EM.010',polos_tm:2,cable:'Conductor LSOH-80',tension:220,tension_ded:220,caida_max:2.5,sec_min_luz:2.5,sec_min_tomas:4,max_luz:12,max_tomas:12,va_luz:100,va_toma:180,m2_luz:12,tomas_cada_m:0,
   va:{cocina:5000,terma:1500,lavadora:1000,extractor:40},diferencial:true,dist_toma_ducha:0.6,
   tomas_min:{dormitorio:3,sala:4,comedor:2,cocina:4,bano:1,lavanderia:2,pasillo:1,closet:0,estudio:3,balcon:0,local:4,tecnico:1},
   ded:{cocina:true,terma:true,lavadora:true,tomas_cocina:false,tomas_bano:false},
@@ -203,14 +209,40 @@ let AVOID={};
 function applyAgents(P,N){const A=P.agents||{};AVOID={};
  for(const g of ['drain','water','power','vent','fire']){const c=A[g];if(!c)continue;if(c.avoid&&c.avoid.length)AVOID[g]=c.avoid.map(x=>String(x).toLowerCase())}
  const d=A.drain||{},w=A.water||{},e=A.power||{},v=A.vent||{};
- if(d.pend){N.desague.pend_peq=d.pend;N.desague.pend_gra=Math.min(d.pend,N.desague.pend_gra||d.pend)}if(d.material)N.desague.material=d.material;
+ if(d.pend){N.desague.pend_peq=Math.max(N.desague.pend_peq||0,d.pend);N.desague.pend_gra=Math.max(N.desague.pend_gra||0,d.pend)}if(d.material)N.desague.material=d.material;
  if(d.dmin){const f=N.desague.diam.filter(x=>x[0]>=d.dmin);if(f.length)N.desague.diam=f}
  if(w.material)N.agua.material=w.material;if(w.dmin){const f=N.agua.diams.filter(x=>x[1]>=w.dmin-0.5);if(f.length)N.agua.diams=f}if(w.v_max)N.agua.v_max=w.v_max;
  if(e.max_tomas)N.elec.max_tomas=e.max_tomas;if(e.max_luz)N.elec.max_luz=e.max_luz;if(e.cable)N.elec.cable=e.cable;if(e.caida_max)N.elec.caida_max=e.caida_max;
  if(e.sec_min){N.elec.sec_min_tomas=Math.max(N.elec.sec_min_tomas,e.sec_min);N.elec.sec_min_luz=Math.max(N.elec.sec_min_luz,e.sec_min)}
  if(v.dmin){const f=N.vent.diams.filter(x=>x>=v.dmin);if(f.length)N.vent.diams=f}
  if(A.fire&&A.fire.rociadores!==undefined)N.incendio.rociadores=!!A.fire.rociadores}
-function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
+/* ---------- revisión del plano: vanos dibujados por recinto ---------- */
+function opsOn(l,r,types,tol=0.35){return (l.openings||[]).filter(o=>{if(types&&!types.includes(o.type))return false;const hz=Math.abs(o.x1-o.x0)>=Math.abs(o.y1-o.y0);
+ if(hz){const a0=Math.min(o.x0,o.x1),a1=Math.max(o.x0,o.x1),c=(o.y0+o.y1)/2;return Math.min(a1,r.x1)-Math.max(a0,r.x0)>=0.15&&c>=r.y0-tol&&c<=r.y1+tol&&(Math.abs(c-r.y0)<=tol||Math.abs(c-r.y1)<=tol)}
+ const a0=Math.min(o.y0,o.y1),a1=Math.max(o.y0,o.y1),c=(o.x0+o.x1)/2;return Math.min(a1,r.y1)-Math.max(a0,r.y0)>=0.15&&c>=r.x0-tol&&c<=r.x1+tol&&(Math.abs(c-r.x0)<=tol||Math.abs(c-r.x1)<=tol)})}
+// copia del proyecto en la que «ventana» sale del dibujo: si el piso tiene ventanas dibujadas manda el dibujo; si no tiene ninguna, la casilla
+function prepPlan(P){return Object.assign({},P,{levels:P.levels.map(l=>{const hasWin=(l.openings||[]).some(o=>o.type==='ventana'),hasOps=(l.openings||[]).length>0;
+  const grp=r=>r.grp?l.rooms.filter(q=>q.grp===r.grp):[r];
+  const rooms=l.rooms.map(r=>{const g=grp(r),win=g.some(q=>opsOn(l,q,['ventana']).length>0),door=g.some(q=>opsOn(l,q,['puerta','vano']).length>0);
+   return Object.assign({},r,{ventana:hasWin?win:!!r.ventana,_win:win,_door:door,_winSrc:hasWin?'dibujo':'casilla'})});
+  return Object.assign({},l,{rooms,_hasOps:hasOps,_hasWin:hasWin})})})}
+function planChecks(lv,ck){const HAB=['dormitorio','sala','comedor','estudio','local'],REF='Revisión del plano';
+ for(const l of lv){const rs=l.rooms.filter(r=>r.type!=='balcon');if(!rs.length)continue;let bad=0;
+  if(!l._hasOps)ck('plano','Puertas y ventanas dibujadas',REF,'ninguna','puertas y ventanas en el plano','warn',`${l.name}: no hay vanos dibujados; la ventilación natural se toma de la casilla «Tiene ventana» de cada ambiente`);
+  else{const seen=new Set();
+   for(const r of rs){if(r.grp){if(seen.has(r.grp))continue;seen.add(r.grp)}
+    if(!r._door&&r.type!=='pasillo'&&rs.length>1){bad++;ck('plano','Recinto sin puerta',REF,'sin puerta ni vano','≥ 1 acceso dibujado',['dormitorio','bano','cocina'].includes(r.type)?'fail':'warn',`${r.name} · ${l.name}`)}
+    if(!r._win&&HAB.includes(r.type)){bad++;ck('plano','Recinto habitable sin ventana','Iluminación y ventilación natural','sin ventana dibujada','≥ 1 ventana','fail',`${r.name} · ${l.name}`)}
+    }
+   if(!bad)ck('plano','Accesos y ventanas',REF,`${rs.length} recintos revisados`,'puerta y ventana donde corresponde','ok',l.name)}
+  const fx=l.fixtures.filter(f=>FXSYM[f.type]&&!['luminaria','toma_extra','extractor','llave_jardin'].includes(f.type));let nOv=0;
+  for(let i=0;i<fx.length;i++)for(let j=i+1;j<fx.length;j++){const a=fx[i],b=fx[j],[wa,da]=fxFoot(a),[wb,db]=fxFoot(b);
+   const ox=Math.min(a.x+wa/2,b.x+wb/2)-Math.max(a.x-wa/2,b.x-wb/2),oy=Math.min(a.y+da/2,b.y+db/2)-Math.max(a.y-da/2,b.y-db/2);
+   if(ox>0.02&&oy>0.02&&ox*oy>0.25*Math.min(wa*da,wb*db)){nOv++;const r=roomOfPt(l,(a.x+b.x)/2,(a.y+b.y)/2);
+    ck('plano','Aparatos superpuestos',REF,`${(FX[a.type]||{}).n||a.type} sobre ${(FX[b.type]||{}).n||b.type}`,'sin superposición','fail',`${r?r.name:'fuera de ambientes'} · ${l.name}`)}}
+  if(fx.length>1&&!nOv)ck('plano','Aparatos superpuestos',REF,'ninguno',`${fx.length} aparatos sin superposición`,'ok',l.name)}}
+
+function compute(P,N,opts={}){P=prepPlan(P);N=extNorm(N);applyAgents(P,N);
  const R={checks:[],fixes:[],bom:[],circuits:[],logs:[],ev:{drain:0,water:0,power:0,vent:0,fire:0},D2:{drain:[],water:[],power:[],vent:[],fire:[]},nodes:[],stats:{},norm:N.id,normName:N.nombre,totals:{}};
  const lv=P.levels.slice().sort((a,b)=>a.elev-b.elev);
  if(!lv.length){R.error='El proyecto no tiene niveles.';return R}
@@ -218,6 +250,7 @@ function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
  const need=['medidor','salida','tablero'];if(lv.length>1)need.push('ducto');
  const miss=need.filter(k=>!pts[k]);if(miss.length){R.error='Faltan puntos en el plano: '+miss.map(k=>PTS[k]).join(', ')+'.';return R}
  if(!lv.some(l=>l.rooms.length)){R.error='Dibuja al menos un ambiente.';return R}
+ planChecks(lv,(sys,name,ref,val,lim,st,where)=>R.checks.push({sys,name,ref,val,lim,st,where:where||''}));
  const lvOf=id=>P.levels.find(l=>l.id===id)||L1;
  {const big=Math.max(...lv.map(l=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;l.rooms.forEach(r=>{x0=Math.min(x0,r.x0);y0=Math.min(y0,r.y0);x1=Math.max(x1,r.x1);y1=Math.max(y1,r.y1)});return l.rooms.length?(x1-x0)*(y1-y0):0}));CELL=opts.cell||(big>1500?0.25:big>400?0.2:0.1);R.cell=CELL}
  TCACHE.clear();
@@ -317,7 +350,7 @@ function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
  {const nv=N.vent,st={n:0};let Ltot=0;const lenBy={};let nNeed=0;const colV={};
   for(const l of lv){const g=G[l.id];for(const r of l.rooms){if(!(r.type==='bano'||r.type==='cocina')||r.ventana)continue;nNeed++;
    let ex=l.fixtures.find(f=>f.type==='extractor'&&roomOfPt(l,f.x,f.y)===r);
-   if(!ex){ex={type:'extractor',x:rnd2((r.x0+r.x1)/2),y:rnd2((r.y0+r.y1)/2),auto:true};fix('vent',`Se agregó un extractor en ${r.name} (${l.name}): el recinto no tiene ventilación natural.`)}
+   if(!ex){ex={type:'extractor',x:rnd2((r.x0+r.x1)/2),y:rnd2((r.y0+r.y1)/2),auto:true};fix('vent',`Se agregó un extractor en ${r.name} (${l.name}): el recinto no tiene ${r._winSrc==='dibujo'?'ventana dibujada':'ventilación natural'}.`)}
    const area=(r.x1-r.x0)*(r.y1-r.y0),vol=area*l.h,ren=r.type==='bano'?nv.ren_bano:nv.ren_cocina,qf=r.type==='bano'?nv.q_bano_ls:nv.q_cocina_ls;
    const q=qf>0?qf:ren*vol/3.6;let dd=nv.diams[nv.diams.length-1];for(const d of nv.diams){if(q/1000/(Math.PI*(d/1000)**2/4)<=nv.v_max){dd=d;break}}
    const v=q/1000/(Math.PI*(dd/1000)**2/4);let horiz=0,vertL;
@@ -422,7 +455,7 @@ function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
   log('water',`Red de agua fría desde el medidor con presión de red ${PR.presion} m.c.a.${SHS.length>1?` · ${SHS.length} montantes`:''}`)}
 
  /* ===== Agente 3 · Electricidad ===== */
- {const ne=N.elec,st={n:0};const tLv=lvOf(pts.tablero.lv),g0=G[tLv.id],panel=g0.cell(pts.tablero.x,pts.tablero.y);
+ {const ne=N.elec,st={n:0};const nr=k=>ne['ref_'+k]||ne.ref;const tLv=lvOf(pts.tablero.lv),g0=G[tLv.id],panel=g0.cell(pts.tablero.x,pts.tablero.y);
   const items=[];const add=(l,kind,x,y,va,room,label,ded)=>items.push({l,kind,x:rnd2(x),y:rnd2(y),va,room,label,ded});
   for(const l of lv){for(const r of l.rooms){const w=r.x1-r.x0,h=r.y1-r.y0,area=w*h,t=r.type;
     if(t==='balcon'&&w*h<1)continue;
@@ -482,31 +515,37 @@ function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
    const vdOf=s=>2*far*I*0.0175/s/V*100;while(si<secs.length-1&&vdOf(secs[si][0])>ne.caida_max)si++;
    const S2=secs[si][0],vd=vdOf(S2);worst=Math.max(worst,vd);const id=`C-${ci+1}`;
    R.circuits.push({id,lv:l.name,desc:c.desc,type:c.type,pts:c.items.length,va,V,I,s:S2,br,vd,len:far});
-   ck('power','Caída de tensión',ne.ref,`${fmt(vd,2)} %`,`≤ ${ne.caida_max} %`,vd<=ne.caida_max?'ok':'fail',`${id} · ${c.desc}`);
-   ck('power','Protección vs. capacidad del conductor',ne.ref,`${br} A / ${S2} mm²`,`≤ ${amp(S2)} A`,br<=amp(S2)?'ok':'fail',`${id}`);
-   if(c.type!=='ded')ck('power','Puntos por circuito',ne.ref,`${c.items.length}`,`≤ ${c.type==='luz'?ne.max_luz:ne.max_tomas}`,'ok',`${id} · ${c.desc}`);
+   ck('power','Caída de tensión',nr('dem'),`${fmt(vd,2)} %`,`≤ ${ne.caida_max} %`,vd<=ne.caida_max?'ok':'fail',`${id} · ${c.desc}`);
+   ck('power','Protección vs. capacidad del conductor',nr('cond'),`${br} A / ${S2} mm²`,`≤ ${amp(S2)} A`,br<=amp(S2)?'ok':'fail',`${id}`);
+   if(c.type!=='ded')ck('power','Puntos por circuito',nr('ug'),`${c.items.length}`,`≤ ${c.type==='luz'?ne.max_luz:ne.max_tomas}`,'ok',`${id} · ${c.desc}`);
    const run=S.len+extra+drops+1.5;cable[S2]=(cable[S2]||0)+run*3;conduit+=run;breakers[br]=(breakers[br]||0)+1;
    S.segs.forEach(s=>{s.d=S2});d2('power','power',l,S.segs,id);routesD2('power','power',l,T);add3('power',l,S.segs,Zs.power(l),()=>0.012)});
   // alimentadores a subtableros (edificios)
   let fWorst=0,fLen=0;if(subs.size){const fc={};subs.forEach(sb=>{const L=up[sb.si].len+Math.abs(sb.l.elev-tLv.elev)+3,I=sb.va*0.6/ne.tension;let si=secs.findIndex(x=>x[1]>=I*1.25);if(si<0)si=secs.length-1;
     const vdOf=q=>2*L*I*0.0175/q/ne.tension*100;while(si<secs.length-1&&vdOf(secs[si][0])>ne.caida_max)si++;const np=Math.max(1,Math.ceil(vdOf(secs[si][0])/ne.caida_max-1e-9));const vd=vdOf(secs[si][0])/np;fWorst=Math.max(fWorst,vd);fLen+=L;fc[secs[si][0]]=(fc[secs[si][0]]||0)+L*3*np});
-   ck('power','Caída de tensión en alimentadores',ne.ref,`${fmt(fWorst,2)} %`,`≤ ${ne.caida_max} %`,fWorst<=ne.caida_max?'ok':'fail',`${subs.size} subtableros (uno por ducto y piso)`);
+   ck('power','Caída de tensión en alimentadores',nr('dem'),`${fmt(fWorst,2)} %`,`≤ ${ne.caida_max} %`,fWorst<=ne.caida_max?'ok':'fail',`${subs.size} subtableros (uno por ducto y piso)`);
    Object.keys(fc).sort((a,b)=>a-b).forEach(q=>bomAdd('power',`Alimentador ${ne.cable}`,`${q} mm²`,'m',fc[q]));bomAdd('power','Subtablero de distribución','por piso / ducto','u',subs.size);
    log('power',`${subs.size} subtableros alimentados desde el tablero general por ${SHS.length>1?SHS.length+' montantes':'el montante'} (${fmt(fLen,0)} m de alimentadores)`)}
   // demanda
   let rem=totVA,prevT=0,dem=0;for(const [lim,f] of ne.demanda){const part=Math.min(rem,lim-prevT);if(part<=0)break;dem+=part*f;rem-=part;prevT=lim}
   const Imain=dem/ne.tension;const brMain=ne.interruptores.find(b=>b>=Imain*1.25)||ne.interruptores[ne.interruptores.length-1];let sm=secs.find(x=>x[1]>=brMain)||secs[secs.length-1];
-  ck('power','Interruptor diferencial',ne.ref,ne.diferencial?'incluido · 30 mA':'no exigido','30 mA','ok','tablero general');
-  ck('power','Demanda máxima y alimentador',ne.ref,`${fmt(dem/1000,2)} kW · ${fmt(Imain,1)} A`,`general ${brMain} A · ${sm[0]} mm²`,'ok',`instalado ${fmt(totVA/1000,2)} kVA`);
-  for(const l of lv)for(const r of l.rooms){const n=items.filter(x=>x.l===l&&x.room===r&&x.kind==='toma').length,m=+(ne.tomas_min[r.type]||0);if(m)ck('power','Tomacorrientes mínimos por ambiente',ne.ref,`${n}`,`≥ ${m}`,n>=m?'ok':'fail',`${r.name} · ${l.name}`)}
+  ck('power','Interruptor diferencial',nr('prot'),ne.diferencial?'incluido · 30 mA':'no exigido','30 mA','ok','tablero general');
+  ck('power','Demanda máxima y alimentador',nr('dem'),`${fmt(dem/1000,2)} kW · ${fmt(Imain,1)} A`,`general ${brMain} A · ${sm[0]} mm²`,'ok',`instalado ${fmt(totVA/1000,2)} kVA`);
+  for(const l of lv)for(const r of l.rooms){const n=items.filter(x=>x.l===l&&x.room===r&&x.kind==='toma').length,m=+(ne.tomas_min[r.type]||0);if(m)ck('power','Tomacorrientes mínimos por ambiente',nr('ug'),`${n}`,`≥ ${m}`,n>=m?'ok':'fail',`${r.name} · ${l.name}`)}
   Object.keys(cable).sort((a,b)=>a-b).forEach(s=>bomAdd('power',`Conductor ${ne.cable}`,`${s} mm²`,'m',cable[s]));
   bomAdd('power','Tubería conduit PVC','Ø 20 mm','m',conduit);bomAdd('power','Curvas conduit','Ø 20 mm','u',elb);
   bomAdd('power','Tomacorrientes dobles con tierra','—','u',items.filter(x=>x.kind==='toma').length);bomAdd('power','Salidas de fuerza (dedicadas)','—','u',items.filter(x=>x.kind==='ded').length);
   bomAdd('power','Puntos de luz / luminarias','—','u',items.filter(x=>x.kind==='luz').length);
   bomAdd('power','Interruptores de luz','—','u',new Set(items.filter(x=>x.kind==='luz').map(x=>x.l.id+x.room.name)).size);
-  Object.keys(breakers).sort((a,b)=>a-b).forEach(b=>bomAdd('power','Interruptor termomagnético 1P+N',`${b} A`,'u',breakers[b]));
-  if(ne.diferencial)bomAdd('power','Interruptor diferencial','2 × 40 A · 30 mA','u',Math.ceil(circs.length/4));
-  bomAdd('power','Interruptor general',`${brMain} A`,'u',1);bomAdd('power','Tablero de distribución',`${circs.length+2} polos`,'u',1);
+  // tablero: se suma lo que ocupa cada protección (módulos DIN de 18 mm) y se deja reserva
+  const pTM=ne.polos_tm||1,nDif=ne.diferencial?Math.ceil(circs.length/4):0,pDif=2,pGen=2,resv=ne.reserva_tab??20;
+  const modUsed=circs.length*pTM+nDif*pDif+pGen,modNeed=Math.ceil(modUsed*(1+resv/100)),TAB=[4,6,8,12,18,24,36,48,54,72,96];const modTab=TAB.find(n=>n>=modNeed)||Math.ceil(modNeed/12)*12;
+  const tabTxt=`${circs.length} termomagnéticos × ${pTM} + ${nDif} diferencial${nDif===1?'':'es'} × ${pDif} + general × ${pGen} = ${modUsed} módulos`;
+  ck('power','Capacidad del tablero',nr('tab'),`${modUsed} módulos ocupados`,`tablero de ${modTab} módulos (reserva ≥ ${resv} %)`,'ok',tabTxt);
+  Object.keys(breakers).sort((a,b)=>a-b).forEach(b=>bomAdd('power',`Interruptor termomagnético ${pTM}P`,`${b} A`,'u',breakers[b]));
+  if(ne.diferencial)bomAdd('power','Interruptor diferencial','2P · 40 A · 30 mA','u',nDif);
+  bomAdd('power','Interruptor general',`2P · ${brMain} A`,'u',1);bomAdd('power','Tablero de distribución',`${modTab} módulos (${modUsed} ocupados + reserva)`,'u',1);
+  R.tablero={modUsed,modTab,resv,txt:tabTxt};
   R.ev.power=st.n;R.totals.power={subs:subs.size,circ:circs.length,va:totVA,dem,brMain,worst,tomas:items.filter(x=>x.kind==='toma').length,luz:items.filter(x=>x.kind==='luz').length,cable:Object.values(cable).reduce((a,b)=>a+b,0)};
   R.stats.power=[`${circs.length} circuitos · ${fmt(R.totals.power.cable,0)} m de conductor`,`${R.totals.power.tomas} tomas · ${R.totals.power.luz} luces · ΔV máx. ${fmt(worst,2)} %`];
   log('power',`Tablero en ${tLv.name}: ${circs.length} circuitos, demanda ${fmt(dem/1000,2)} kW, general ${brMain} A`)}
@@ -546,11 +585,12 @@ function compute(P,N,opts={}){N=extNorm(N);applyAgents(P,N);
 
  /* ===== Coordinación ===== */
  R.p3init=JSON.parse(JSON.stringify(P3));
- if(opts.skipClash){R.clash={initial:0,steps:[],remaining:0};R.p3=P3}
+ if(opts.skipClash){R.clash={initial:0,steps:[],remaining:0,left:[]};R.p3=P3}
  else{const cl=resolveClashes(P3);R.clash=cl;R.p3=P3;
   const where=pt=>{let l=L1;for(const x of lv)if(pt[2]>=x.elev-0.45)l=x;const r=roomOfPt(l,pt[0],pt[1]);return `${r?r.name:'muro / exterior'} · ${l.name}`};
+  {const seenL=new Set();cl.left=detect(P3).map(c=>{const pt=v3.mul(v3.add(c.c1,c.c2),0.5);return {a:c.A.sys,b:c.B.sys,pt,where:where(pt)}}).filter(c=>{const k=[c.a,c.b].sort().join()+c.pt.map(v=>Math.round(v*4)).join();if(seenL.has(k))return false;seenL.add(k);return true});cl.remaining=cl.left.length}
   cl.steps.forEach(s=>{s.where=where(s.pt);fix('coord',`${NETS[s.yield]} ↔ ${NETS[s.other]} en ${s.where}: ${NETS[s.yield].toLowerCase()} ${s.act}.`)});
-  ck('coord','Interferencias entre sistemas','Coordinación 3D',`${cl.initial} detectadas · ${cl.steps.length} resueltas`,'0 pendientes',cl.remaining?'warn':'ok',cl.remaining?`${cl.remaining} pendientes de revisión manual`:'modelo integrado sin choques');}
+  ck('coord','Interferencias entre sistemas','Coordinación 3D',`${cl.initial} detectadas · ${cl.steps.length} resueltas`,'0 pendientes',cl.remaining?'warn':'ok',cl.remaining?`pendiente${cl.remaining>1?'s':''}: ${cl.left.slice(0,3).map(c=>`${NETS[c.a]} ↔ ${NETS[c.b]} en ${c.where}`).join('; ')}${cl.remaining>3?'…':''}`:'modelo integrado sin choques');}
  R.ok=R.checks.filter(c=>c.st==='ok'||c.st==='fix'||c.st==='info').length;R.fail=R.checks.filter(c=>c.st==='fail').length;R.warn=R.checks.filter(c=>c.st==='warn').length;
  return R}
 
@@ -565,7 +605,7 @@ function computeFull(P,N){const nR=P.levels.reduce((a,l)=>a+l.rooms.length,0),bi
  R.p3first=R1.p3;
  const grp={};R.first.forEach(c=>{const k=[NETS[c.a],NETS[c.b]].sort().join(' ↔ ')+' en '+c.where;grp[k]=(grp[k]||0)+1});
  Object.entries(grp).forEach(([k,n])=>R.fixes.push({sys:'coord',t:`${k}: ${n} cruce${n>1?'s':''} en la primera pasada; el coordinador reservó el ducto y re-ruteó el sistema de menor prioridad.`}));
- const c=R.checks.find(x=>x.sys==='coord');if(c){c.val=`${R.first.length} en 1.ª pasada → ${R.clash.remaining} finales`;c.where=R.clash.steps.length?`${R.clash.steps.length} desvíos locales aplicados`:'resueltas por re-ruteo coordinado'}
+ const c=R.checks.find(x=>x.sys==='coord');if(c){c.val=`${R.first.length} en 1.ª pasada → ${R.clash.remaining} finales`;if(!R.clash.remaining)c.where=R.clash.steps.length?`${R.clash.steps.length} desvíos locales aplicados`:'resueltas por re-ruteo coordinado'}
  return R}
 
 /* ---------- Muros desde los ambientes (raster 5 cm) ---------- */
@@ -580,6 +620,10 @@ function wallModel0(l){const rooms=l.rooms.filter(r=>r.type!=='balcon'),open=l.r
  const R=new Uint8Array(N),O=new Uint8Array(N),W=new Uint8Array(N);
  const fill=(arr,r)=>{const i0=Math.max(0,Math.round((r.x0-x0)/WR)),i1=Math.min(nx,Math.round((r.x1-x0)/WR)),j0=Math.max(0,Math.round((r.y0-y0)/WR)),j1=Math.min(ny,Math.round((r.y1-y0)/WR));for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)arr[j*nx+i]=1};
  rooms.forEach(r=>fill(R,r));open.forEach(r=>fill(O,r));
+ // ambientes dibujados pegados (sin hueco para el muro): tabique de 10 cm sobre el borde común, salvo partes de un mismo ambiente
+ {const RI=new Int16Array(N);rooms.forEach((r,k)=>{const i0=Math.max(0,Math.round((r.x0-x0)/WR)),i1=Math.min(nx,Math.round((r.x1-x0)/WR)),j0=Math.max(0,Math.round((r.y0-y0)/WR)),j1=Math.min(ny,Math.round((r.y1-y0)/WR));for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)RI[j*nx+i]=k+1});
+  const same=(a,b)=>a===b||(rooms[a-1].grp&&rooms[a-1].grp===rooms[b-1].grp);
+  for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const c=j*nx+i,a=RI[c];if(!a)continue;for(const d of [1,-1,nx,-nx]){const b=RI[c+d];if(b&&!same(a,b)){W[c]=1;R[c]=0;break}}}}
  const T=Math.round(0.15/WR);
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const c=j*nx+i;if(R[c]||O[c])continue;let near=false;
   for(let dj=-T;dj<=T&&!near;dj++){const jj=j+dj;if(jj<0||jj>=ny)continue;for(let di=-T;di<=T;di++){const ii=i+di;if(ii>=0&&ii<nx&&R[jj*nx+ii]){near=true;break}}}if(near)W[c]=1}

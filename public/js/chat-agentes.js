@@ -47,7 +47,10 @@ function applyActs(ag,acts){const P=ST.P;P.agents=P.agents||{};const out=[];let 
   if(a.type==='avoid'&&a.rooms&&a.rooms.length){(ag==='coord'?['drain','water','power','vent','fire']:[ag]).forEach(s=>{const c=cfg(s);c.avoid=[...new Set((c.avoid||[]).concat(a.rooms))]});out.push(`Evitaré pasar por: ${a.rooms.slice(0,8).join(', ')}${a.rooms.length>8?'…':''}. Si no hay otro camino, el recorrido igual puede cruzar, pero con mucho costo.`);changed=true}
   if(a.type==='allow'){(ag==='coord'?['drain','water','power','vent','fire']:[ag]).forEach(s=>{const c=cfg(s);c.avoid=a.rooms&&a.rooms.length?(c.avoid||[]).filter(n=>!a.rooms.includes(n)):[]});out.push(a.rooms&&a.rooms.length?`Ya puedo pasar por ${a.rooms.join(', ')}.`:'Quité las zonas a evitar.');changed=true}
   if(a.type==='set'){if(a.key==='presion'){P.params=P.params||{};P.params.presion=+a.value;out.push(`Presión de red: ${a.value} m.c.a.`);changed=true;continue}
-   targets(a.key).forEach(s=>{cfg(s)[a.key]=a.value});const v=typeof a.value==='boolean'?(a.value?'sí':'no'):a.value+(KEY_U[a.key]||'');out.push(`${KEY_TXT[a.key]||a.key}: ${v}.`);changed=true}
+   targets(a.key).forEach(s=>{cfg(s)[a.key]=a.value});const v=typeof a.value==='boolean'?(a.value?'sí':'no'):a.value+(KEY_U[a.key]||'');
+   if(a.key==='pend'){const D=normById(P.normId).desague,p=+a.value,lo=[];if(p<D.pend_peq)lo.push(`Ø ≤ ${D.d_lim} mm (ramales) se quedan en ${D.pend_peq} %`);if(p<D.pend_gra)lo.push(`Ø > ${D.d_lim} mm (colector principal) se queda en ${D.pend_gra} %`);
+    out.push(lo.length?`Pendiente ${p} %: la aplico donde la norma lo permite. No puedo bajar del mínimo de ${normById(P.normId).nombre}: ${lo.join(' y ')}.`:`Pendiente ${p} %: la aplico a todos los tubos de desagüe, ramales y colector principal.`)}
+   else out.push(`${KEY_TXT[a.key]||a.key}: ${v}.`);changed=true}
   if(a.type==='move_point'){let done=false;for(const l of P.levels){const r=l.rooms.find(q=>q.name===a.room);if(!r)continue;const x=+((r.x0+r.x1)/2).toFixed(2),y=+((r.y0+r.y1)/2).toFixed(2);
     if(a.point==='ducto')P.points.ducto={x,y};else P.points[a.point]={lv:l.id,x,y};out.push(`Moví ${PTS[a.point==='ducto'?'ducto':a.point].toLowerCase()} a ${r.name} (${l.name}).`);done=changed=true;break}if(!done)out.push(`No encontré el ambiente «${a.room}».`)}
   if(a.type==='calc')calc=true}
@@ -77,9 +80,9 @@ async function sendChat(txt){txt=String(txt||'').trim();if(!txt||!ST.P)return;co
  else{if(res.changed&&ST.R)P.chat.push({a:ag,r:'a',t:'Pulsa «Calcular instalaciones» para ver el resultado con estas instrucciones.',ts:Date.now()});renderChat()}}
 function chatAfterCalc(){const ag=ST.chatPending;if(!ag||!ST.R||!ST.P)return;ST.chatPending=null;const R=ST.R;const keys=ag==='coord'?['drain','water','power','vent','fire']:[ag];
  const ck=R.checks.filter(c=>keys.includes(c.sys)),f=ck.filter(c=>c.st==='fail').length,w=ck.filter(c=>c.st==='warn').length,ok=ck.filter(c=>c.st==='ok').length;
- const T=R.totals||{};const tot=ag==='drain'&&T.drain?` · ${fmt(T.drain.len,0)} m de tubería, colector Ø${T.drain.dMain}`:ag==='water'&&T.water?` · ${fmt(T.water.lc+T.water.lh,0)} m, presión mínima ${fmt(T.water.pmin,1)} m.c.a.`:ag==='power'&&T.power?` · ${T.power.circ} circuitos`:'';
+ const T=R.totals||{};const pc=((R.logs||[]).map(l=>(String(l.t).match(/Colector Ø\d+ a ([\d.,]+) %/)||[])[1]).find(Boolean));const tot=ag==='drain'&&T.drain?` · ${fmt(T.drain.len,0)} m de tubería, colector Ø${T.drain.dMain}${pc?` a ${pc} %`:''}`:ag==='water'&&T.water?` · ${fmt(T.water.lc+T.water.lh,0)} m, presión mínima ${fmt(T.water.pmin,1)} m.c.a.`:ag==='power'&&T.power?` · ${T.power.circ} circuitos`:'';
  const bad=ck.filter(c=>c.st==='fail').slice(0,3).map(c=>`✕ ${c.name}: ${c.val}${c.where?' ('+c.where+')':''}`);
- ST.P.chat.push({a:ag,r:'a',t:`Listo: ${ok} verificaciones cumplen, ${w} advertencias, ${f} no cumplen${tot}.${bad.length?'\n'+bad.join('\n'):''}`,ts:Date.now()});renderChat()}
+ (ST.P.chat=ST.P.chat||[]).push({a:ag,r:"a",t:`Listo: ${ok} verificaciones cumplen, ${w} advertencias, ${f} no cumplen${tot}.${bad.length?'\n'+bad.join('\n'):''}`,ts:Date.now()});renderChat()}
 {const _r2=runCalc2;runCalc2=function(){_r2();setTimeout(chatAfterCalc,50)}}
 function chatHTML(){const P=ST.P,ag=ST.chatAg,msgs=(P.chat||[]).filter(m=>m.a===ag).slice(-40);
  return `<div class="card chatcard" id="chatcard"><h3>Instrucciones a los agentes</h3>

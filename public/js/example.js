@@ -22,7 +22,7 @@ const EXAMPLE_PROJECT={id:'ejemplo-mutilla',nombre:'Vivienda Ing. Mutilla · amp
    {id:'o2',type:'puerta',x0:1.625,y0:3.85,x1:1.625,y1:4.6,h:2.0,sill:0},
    {id:'o3',type:'ventana',x0:3.55,y0:3.745,x1:4.05,y1:3.745,h:0.5,sill:1.5},
    {id:'o4',type:'puerta',x0:0.35,y0:16.775,x1:1.45,y1:16.775,h:2.2,sill:0},
-   {id:'o5',type:'ventana',x0:2.5,y0:15.635,x1:3.6,y1:15.635,h:0.9,sill:0.9}],
+   {id:'o5',type:'ventana',x0:2.5,y0:15.635,x1:3.6,y1:15.635,h:0.9,sill:0.9},{id:'o1a',type:'vano',x0:1.8,y0:7.56,x1:4.0,y1:7.56,h:2.1,sill:0},{id:'o1b',type:'vano',x0:0.3,y0:12.41,x1:3.9,y1:12.41,h:2.1,sill:0},{id:'o1c',type:'vano',x0:0.2,y0:7.56,x1:1.35,y1:7.56,h:2.1,sill:0},{id:'o1d',type:'vano',x0:0.2,y0:15.56,x1:1.6,y1:15.56,h:2.1,sill:0},{id:'o1e',type:'ventana',x0:4.325,y0:9.0,x1:4.325,y1:10.6,h:1.2,sill:0.9},{id:'o1f',type:'puerta',x0:1.55,y0:5.95,x1:1.55,y1:6.75,h:2.0,sill:0}],
   stairs:[{id:'e1',x0:0.03,y0:8.2,x1:0.8,y1:11.3,steps:11,dir:'-y'}],
   fixtures:[
    {id:'f1',type:'wc',x:2.7,y:5.25},{id:'f2',type:'ducha',x:3.8,y:5.15},{id:'f3',type:'lav',x:4.0,y:4.2},
@@ -49,6 +49,6 @@ const EXAMPLE_PROJECT={id:'ejemplo-mutilla',nombre:'Vivienda Ing. Mutilla · amp
    {id:'q7',type:'puerta',x0:0.08,y0:13.39,x1:0.83,y1:13.39,h:2.0,sill:0},
    {id:'q8',type:'puerta',x0:1.05,y0:13.39,x1:1.8,y1:13.39,h:2.0,sill:0},
    {id:'q9',type:'puerta',x0:1.17,y0:15.97,x1:1.97,y1:15.97,h:2.0,sill:0},
-   {id:'q10',type:'ventana',x0:2.0,y0:15.97,x1:3.1,y1:15.97,h:1.0,sill:1.0}],
+   {id:'q10',type:'ventana',x0:2.0,y0:15.97,x1:3.1,y1:15.97,h:1.0,sill:1.0},{id:'o2a',type:'ventana',x0:-0.075,y0:4.6,x1:-0.075,y1:6.0,h:1.2,sill:0.9},{id:'o2b',type:'vano',x0:0.1,y0:10.53,x1:0.85,y1:10.53,h:2.1,sill:0}],
   stairs:[],
   fixtures:[{id:'g1',type:'wc',x:3.8,y:2.45},{id:'g2',type:'ducha',x:3.77,y:3.25},{id:'g3',type:'lav',x:2.83,y:3.55},{id:'g4',type:'extractor',x:3.23,y:3.6}]}]};

@@ -95,19 +95,18 @@ function snapCands(l){const c=[];const E=(x,y,k)=>c.push([x,y,k]);
  (l.openings||[]).forEach(o=>{E(o.x0,o.y0,'end');E(o.x1,o.y1,'end')});(l.stairs||[]).forEach(s=>{E(s.x0,s.y0,'end');E(s.x1,s.y1,'end');E(s.x1,s.y0,'end');E(s.x0,s.y1,'end')});
  l.fixtures.forEach(f=>E(f.x,f.y,'cen'));(l.dims||[]).forEach(d=>{E(d.x1,d.y1,'end');E(d.x2,d.y2,'end')});
  for(const [k,p] of ptList(l))E(p.x,p.y,'cen');return c}
-function nearestEdge(l,mx,my){let best=null;const tst=(x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((mx-x1)*dx+(my-y1)*dy)/L2)),px=x1+t*dx,py=y1+t*dy,d=Math.hypot(px-mx,py-my);if(!best||d<best[2])best=[px,py,d]};
+function nearestEdge(l,mx,my){let best=null;const tst=(x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((mx-x1)*dx+(my-y1)*dy)/L2)),px=x1+t*dx,py=y1+t*dy,d=Math.hypot(px-mx,py-my);if(!best||d<best[2])best=[px,py,d,Math.abs(dy)<1e-6?'h':Math.abs(dx)<1e-6?'v':'']};
  l.rooms.forEach(r=>{tst(r.x0,r.y0,r.x1,r.y0);tst(r.x1,r.y0,r.x1,r.y1);tst(r.x1,r.y1,r.x0,r.y1);tst(r.x0,r.y1,r.x0,r.y0)});(l.wallsUser||[]).forEach(w=>tst(w.x1,w.y1,w.x2,w.y2));return best}
 function snapPt(mx,my,from){const l=curLv();let x=mx,y=my,kind=null;
  if(ST.ortho&&from){if(Math.abs(mx-from[0])>=Math.abs(my-from[1]))y=from[1];else x=from[0]}
  if(ST.osnap&&l){const tol=12*DPR/ST.cam.k;let best=null,bd=tol;for(const [cx,cy,k] of snapCands(l)){const d=Math.hypot(cx-x,cy-y);if(d<bd||(d<bd*1.05&&best&&k==='end'&&best[2]!=='end')){bd=d;best=[cx,cy,k]}}
   if(best){x=best[0];y=best[1];kind=best[2];if(ST.ortho&&from){if(Math.abs(mx-from[0])>=Math.abs(my-from[1]))y=from[1];else x=from[0]}}
-  else{const e=nearestEdge(l,x,y);if(e&&e[2]<tol*0.7){x=e[0];y=e[1];kind='near'}}}
+  else{const e=nearestEdge(l,x,y);if(e&&e[2]<tol*0.7){x=e[0];y=e[1];kind='near';
+   // sobre el borde, la otra coordenada sigue la grilla de 5 cm (así las medidas quedan redondas)
+   if(e[3]==='h')x=snap(x);else if(e[3]==='v')y=snap(y)}}}
  if(!kind){x=snap(x);y=snap(y)}ST.snapMark=kind?[x,y,kind]:null;return [+x.toFixed(3),+y.toFixed(3)]}
 
 /* ---------- símbolos de aparatos a escala real ---------- */
-const FXSYM={wc:[.45,.7],urinario:[.4,.35],bidet:[.38,.55],lav:[.55,.45],lav_doble:[1.2,.5],ducha:[.9,.9],tina:[1.6,.7],lavaplatos:[1.0,.55],lavadero:[.6,.55],lavadero_doble:[1.1,.55],
- lavadora:[.6,.6],secadora:[.6,.6],lavavajillas:[.6,.6],cocina:[.6,.6],horno:[.6,.6],refrigerador:[.7,.7],terma:[.5,.5],calefont:[.4,.3],extractor:[.28,.28],sumidero:[.16,.16],
- llave_jardin:[.16,.16],bebedero:[.4,.32],aire_ac:[.9,.25],bomba:[.35,.35],toma_extra:[.2,.12],luminaria:[.25,.25]};
 function fxSize(f){const s=FXSYM[f.type]||[.4,.4];const r=((f.rot||0)%180+180)%180;return r===90?[s[1],s[0]]:s}
 function fxHit(f,mx,my,tol){const [w,d]=fxSize(f);return Math.abs(mx-f.x)<=Math.max(tol*1.2,w/2)&&Math.abs(my-f.y)<=Math.max(tol*1.2,d/2)}
 // dibuja el símbolo en coordenadas locales (metros, frente hacia +y: la espalda va contra el muro en -y)
@@ -219,9 +218,9 @@ function runCmd(raw){const txt=String(raw||'').trim();const up=txt.toUpperCase()
   case 'ESPESOR':ST.cmd={name,step:'val',prompt:`Espesor de muro (m) <${ST.wallT}>:`};cmdPrompt();return;
   case 'MOVER':case 'COPIAR':case 'GIRAR':case 'SIMETRIA':if(needSel(name))return;ST.cmd={name,step:'base',prompt:name==='SIMETRIA'?'Primer punto del eje de simetría:':'Punto base:'};break;
   case 'MATRIZ':if(needSel(name))return;ST.cmd={name,step:'val',prompt:'Matriz: filas,columnas,dx,dy (ej. 1,3,4,0):'};break;
-  case 'MURO':ST.cmd={name,step:'p1',pts:[],prompt:`Muro (espesor ${ST.wallT} m): primer punto · ES para cambiar el espesor`};break;
-  case 'RECTANGULO':ST.cmd={name,step:'p1',prompt:'Primera esquina:'};break;
-  case 'POLIAMBIENTE':ST.cmd={name,step:'p1',pts:[],prompt:'Contorno del ambiente: primer punto (Orto activo):'};break;
+  case 'MURO':ST.cmd={name,step:'p1',pts:[],prompt:`Muro (espesor ${ST.wallT} m): primer punto (clic o x,y) · ES para cambiar el espesor`};break;
+  case 'RECTANGULO':ST.cmd={name,step:'p1',prompt:'Primera esquina (clic o x,y en metros):'};break;
+  case 'POLIAMBIENTE':ST.cmd={name,step:'p1',pts:[],prompt:'Contorno del ambiente: primer punto (clic o x,y · Orto activo):'};break;
   case 'MEDIR':ST.cmd={name,step:'p1',prompt:'Primer punto:'};break;
   case 'COTA':ST.cmd={name,step:'p1',prompt:'Origen de la primera línea de extensión:'};break;
   case 'TEXTO':ST.cmd={name,step:'p1',prompt:'Punto de inserción del texto:'};break}
@@ -240,15 +239,17 @@ function cmdInput(txt){const c=ST.cmd,l=curLv(),up=txt.toUpperCase();
  if(c.name==='POLIAMBIENTE'&&(up==='C'||up==='CERRAR'))return closePoly();
  if(c.name==='MURO'&&(up==='C'||up==='CERRAR')&&c.pts.length>2){addWall(l,c.pts[c.pts.length-1],c.pts[0]);return cmdEnd('Muro cerrado')}
  // números: longitud en la dirección del cursor, o dx,dy relativos (@ opcional)
- const nums=txt.replace('@','').split(/[ ,;x×]+/).map(s=>parseFloat(s.replace(',','.'))).filter(v=>!isNaN(v));
+ const nums=txt.replace(/[@#]/g,'').split(/[ ,;x×]+/).map(s=>parseFloat(s.replace(',','.'))).filter(v=>!isNaN(v));
  const last=c.pts&&c.pts.length?c.pts[c.pts.length-1]:c.p;
  if(c.name==='GIRAR'&&c.step==='ang'&&nums.length){return doRotate(nums[0])}
- if(!last||!nums.length){cmdLog('Entrada no válida');return}
+ // primer punto (o con # delante): coordenadas absolutas x,y en metros
+ if(nums.length>=2&&(!last||/^\s*#/.test(txt))){cmdPoint([+nums[0].toFixed(3),+nums[1].toFixed(3)],true);return}
+ if(!last||!nums.length){cmdLog(last?'Entrada no válida':'Escribe la coordenada como x,y (por ejemplo 0,0) o haz clic en el plano');return}
  let p;if(nums.length>=2)p=[last[0]+nums[0],last[1]+nums[1]];else{const cur=ST.cur||[last[0]+1,last[1]];let dx=cur[0]-last[0],dy=cur[1]-last[1];if(ST.ortho||c.name==='POLIAMBIENTE'){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0}const L=Math.hypot(dx,dy)||1;p=[last[0]+dx/L*nums[0],last[1]+dy/L*nums[0]]}
  cmdPoint([+p[0].toFixed(3),+p[1].toFixed(3)],true)}
 function addWall(l,a,b){if(Math.hypot(b[0]-a[0],b[1]-a[1])<0.05)return;(l.wallsUser=l.wallsUser||[]).push({id:uid('w'),x1:a[0],y1:a[1],x2:b[0],y2:b[1],t:ST.wallT});markDirty()}
 function closePoly(){const c=ST.cmd,l=curLv();if(!c.pts||c.pts.length<3){cmdEnd('Contorno cancelado');return}const rects=orthoRects(c.pts);if(!rects.length){cmdEnd('El contorno no encierra área');return}
- const grp=uid('g'),name=`Ambiente ${l.rooms.length+1}`;const ids=[];rects.forEach(r=>{const o={id:uid('r'),name,type:'sala',x0:r[0],y0:r[1],x1:r[2],y1:r[3],ventana:true,grp};l.rooms.push(o);ids.push({t:'room',id:o.id})});
+ const grp=uid('g'),name=`Ambiente ${l.rooms.length+1}`;const ids=[];rects.forEach(r=>{const o={id:uid('r'),name,type:'sala',x0:r[0],y0:r[1],x1:r[2],y1:r[3],ventana:false,grp};l.rooms.push(o);ids.push({t:'room',id:o.id})});
  ST.multi=ids;ST.sel=ids[0];markDirty();renderSide();cmdEnd(`Ambiente creado (${rects.length} parte${rects.length>1?'s':''}). Cámbiale nombre y tipo en el panel.`)}
 // contorno ortogonal → rectángulos (celdas de la grilla de vértices, unidas por filas)
 function orthoRects(pts){const xs=[...new Set(pts.map(p=>+p[0].toFixed(3)))].sort((a,b)=>a-b),ys=[...new Set(pts.map(p=>+p[1].toFixed(3)))].sort((a,b)=>a-b);
@@ -263,7 +264,7 @@ function cmdPoint(p,typed){const c=ST.cmd,l=curLv();
  switch(c.name){
   case 'MURO':if(!c.pts.length){c.pts.push(p);c.prompt='Siguiente punto (longitud, dx,dy · C cierra · Enter termina):'}else{addWall(l,c.pts[c.pts.length-1],p);c.pts.push(p)}break;
   case 'RECTANGULO':if(c.step==='p1'){c.p=p;c.step='p2';c.prompt='Otra esquina o ancho,largo:'}else{const x0=Math.min(c.p[0],p[0]),x1=Math.max(c.p[0],p[0]),y0=Math.min(c.p[1],p[1]),y1=Math.max(c.p[1],p[1]);
-   if(x1-x0>=0.3&&y1-y0>=0.3){const r={id:uid('r'),name:`Ambiente ${l.rooms.length+1}`,type:'dormitorio',x0,y0,x1,y1,ventana:true};l.rooms.push(r);ST.sel={t:'room',id:r.id};ST.multi=[];markDirty();renderSide();return cmdEnd(`Ambiente ${fmt(x1-x0)} × ${fmt(y1-y0)} m creado`)}return cmdEnd('Demasiado pequeño')}break;
+   if(x1-x0>=0.3&&y1-y0>=0.3){const r={id:uid('r'),name:`Ambiente ${l.rooms.length+1}`,type:'dormitorio',x0,y0,x1,y1,ventana:false};const gm=wallGap(l,r);l.rooms.push(r);if(gm)toast(gm,4500);ST.sel={t:'room',id:r.id};ST.multi=[];markDirty();renderSide();return cmdEnd(`Ambiente ${fmt(x1-x0)} × ${fmt(y1-y0)} m creado`)}return cmdEnd('Demasiado pequeño')}break;
   case 'POLIAMBIENTE':{if(c.pts.length>=3&&Math.hypot(p[0]-c.pts[0][0],p[1]-c.pts[0][1])<0.05)return closePoly();c.pts.push(p);c.prompt='Siguiente punto (longitud o dx,dy · C o clic en el inicio para cerrar):';break}
   case 'MEDIR':if(c.step==='p1'){c.p=p;c.step='p2';c.prompt='Segundo punto:'}else{const d=Math.hypot(p[0]-c.p[0],p[1]-c.p[1]),ang=Math.atan2(-(p[1]-c.p[1]),p[0]-c.p[0])*180/Math.PI;ST.measure=[c.p,p];cmdEnd(`Distancia ${fmt(d,3)} m · ΔX ${fmt(p[0]-c.p[0],2)} · ΔY ${fmt(p[1]-c.p[1],2)} · ángulo ${fmt((ang+360)%360,1)}°`);return}break;
   case 'COTA':if(c.step==='p1'){c.p=p;c.step='p2';c.prompt='Origen de la segunda línea de extensión:'}else if(c.step==='p2'){c.q=p;c.step='off';c.prompt='Ubicación de la línea de cota:'}else{const dx=c.q[0]-c.p[0],dy=c.q[1]-c.p[1],L=Math.hypot(dx,dy)||1,off=((p[0]-c.p[0])*(-dy/L)+(p[1]-c.p[1])*(dx/L));
@@ -336,6 +337,7 @@ addEventListener('keydown',e=>{const inField=/INPUT|SELECT|TEXTAREA/.test(docume
  if(e.key==='Delete'||(e.key==='Backspace'&&v==='plano')){if(selection().length){e.preventDefault();delSelection();if(v==='modelo'&&typeof rebuild3DStatic==='function')rebuild3DStatic()}return}
  if(e.key==='F3'){e.preventDefault();ST.osnap=!ST.osnap;syncToggles();toast(`Referencia a objetos ${ST.osnap?'activada':'desactivada'}`,1200);return}
  if(e.key==='F8'){e.preventDefault();ST.ortho=!ST.ortho;syncToggles();toast(`Orto ${ST.ortho?'activado':'desactivado'}`,1200);return}
+ if(v==='modelo'&&e.key==='Escape'&&typeof sel3Changed==='function'){ST.sel=null;ST.multi=[];V3.sel3On=false;sel3Changed();return}
  if(v!=='plano')return;
  if(e.key==='Escape'){if(ST.cmd){cmdEnd('*Cancelado*');return}ST.sel=null;ST.multi=[];ST.measure=null;setTool('sel');return}
  if(e.key==='Enter'&&ST.cmd){e.preventDefault();runCmd('');return}
@@ -362,3 +364,12 @@ $('#side').addEventListener('input',e=>{const t=e.target,f=t.dataset.xf;if(!f||!
  else if(f==='h'){if(t.value==='')delete it.h;else it.h=+t.value}else it[f]=+t.value;markDirty();drawEd()});
 $('#side').addEventListener('click',e=>{const b=e.target.closest('[data-xcmd],[data-xact]');if(!b)return;if(b.dataset.xcmd){ST.cmd=null;runCmd(b.dataset.xcmd);return}
  const a=b.dataset.xact;if(a==='copy')copySel(false);if(a==='cut')copySel(true);if(a==='del')delSelection()});
+
+// si un ambiente nuevo queda pegado a otro (el imán los junta), se separa el espesor de un muro para que el tabique exista
+function wallGap(l,r){const t=ST.wallT||0.15,E=0.02,ov=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0)>0.2,names=[];
+ for(const q of l.rooms){if(q===r||(r.grp&&q.grp===r.grp)||q.type==='balcon')continue;
+  if(Math.abs(r.x0-q.x1)<E&&ov(r.y0,r.y1,q.y0,q.y1)&&r.x1-r.x0>t+0.3){r.x0=+(q.x1+t).toFixed(3);names.push(q.name)}
+  else if(Math.abs(r.x1-q.x0)<E&&ov(r.y0,r.y1,q.y0,q.y1)&&r.x1-r.x0>t+0.3){r.x1=+(q.x0-t).toFixed(3);names.push(q.name)}
+  if(Math.abs(r.y0-q.y1)<E&&ov(r.x0,r.x1,q.x0,q.x1)&&r.y1-r.y0>t+0.3){r.y0=+(q.y1+t).toFixed(3);names.push(q.name)}
+  else if(Math.abs(r.y1-q.y0)<E&&ov(r.x0,r.x1,q.x0,q.x1)&&r.y1-r.y0>t+0.3){r.y1=+(q.y0-t).toFixed(3);names.push(q.name)}}
+ return names.length?`Se dejó un muro de ${Math.round(t*100)} cm entre el ambiente nuevo y ${[...new Set(names)].join(', ')}.`:''}

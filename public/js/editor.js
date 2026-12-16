@@ -67,10 +67,14 @@ function unpackWalls(P){const byId={};P.levels.forEach(l=>{if(typeof l.walls3d==
  P.levels.forEach(l=>{if(l.walls3d&&l.walls3d.ref){const s=byId[l.walls3d.ref];l.walls3d=s&&Array.isArray(s.walls3d)?s.walls3d:undefined}})}
 function setProject(P){unpackWalls(P);ST.P=P;ST.R=null;ST.prevR=null;ST.stale=false;ST.sel=null;ST.lv=P.levels[0]&&P.levels[0].id;ST.imgs={};
  $('#pname').value=P.nombre||'';$('#ploc').value=P.ubicacion||'';renderNormSel();updateStale();renderLevels();renderSide();fitView();drawEd();updateBadges();
- LS.set('trazo.last',P.id);$('#saveSt').textContent=P.example?'ejemplo':'';}
+ LS.set('trazo.last',P.id);$('#saveSt').textContent=P.example?'ejemplo':'';
+ // el resultado del cálculo no se guarda: si el proyecto ya se había calculado, se recalcula al abrirlo; si es grande, se avisa
+ ST.needCalc=false;const nR=P.levels.reduce((a,l)=>a+l.rooms.length,0);
+ if(nR&&P.calcAt&&!P.example){if(nR<=60&&P.levels.length<=4)setTimeout(()=>{if(ST.P!==P||ST.R)return;try{const R=computeFull(P,normById(P.normId));if(!R.error&&ST.P===P&&!ST.R){ST.R=R;ST.stale=false;updateStale();updateBadges();drawEd();toast('Se recalcularon las instalaciones al abrir el proyecto.',3500)}else{ST.needCalc=true;updateStale()}}catch(e){ST.needCalc=true;updateStale()}},120);else{ST.needCalc=true;updateStale()}}
+ else if(nR&&!P.example){ST.needCalc=true;updateStale()}}
 function newProject(){return {id:uid('p'),nombre:'Proyecto nuevo',ubicacion:'',normId:ST.P?ST.P.normId:'pe-rne',params:{presion:18,f_acc:1.2},points:{},levels:[{id:uid('l'),name:'Piso 1',elev:0,h:2.5,rooms:[],fixtures:[]}]}}
 function markDirty(){if(!ST.P)return;ST.dirty=true;$('#saveSt').textContent='sin guardar';if(ST.R){ST.stale=true;updateStale()}}
-function updateStale(){$('#stale').hidden=!(ST.R&&ST.stale)}
+function updateStale(){const b=$('#stale');const need=!ST.R&&ST.needCalc;b.hidden=!((ST.R&&ST.stale)||need);const sp=b.querySelector('span');if(sp)sp.textContent=need?'El cálculo no se guarda con el proyecto: hay que volver a calcular para ver las redes, las verificaciones y los metrados.':'El plano o la normativa cambiaron desde el último cálculo.';const bt=b.querySelector('button');if(bt)bt.textContent=need?'Calcular':'Recalcular'}
 $('#pname').addEventListener('input',e=>{ST.P.nombre=e.target.value;markDirty()});
 $('#ploc').addEventListener('input',e=>{ST.P.ubicacion=e.target.value;markDirty()});
 $('#btnSave').addEventListener('click',saveProject);
@@ -100,7 +104,7 @@ function runCalc(){if(!ST.P||ST.calcBusy)return;const nR=ST.P.levels.reduce((a,l
  runCalc2()}
 function runCalc2(){const N=normById(ST.P.normId);const R=computeFull(ST.P,N);
  if(R.error){toast(R.error,5000);showView('plano');renderSide();return}
- ST.prevR=ST.R&&ST.R.norm!==R.norm?ST.R:null;ST.R=R;ST.stale=false;updateStale();updateBadges();ST.autoNav=true;showView('calculo')}
+ ST.prevR=ST.R&&ST.R.norm!==R.norm?ST.R:null;ST.R=R;ST.stale=false;ST.needCalc=false;if(!ST.P.calcAt&&!ST.P.example){ST.P.calcAt=Date.now();ST.dirty=true;$('#saveSt').textContent='sin guardar'}updateStale();updateBadges();ST.autoNav=true;showView('calculo')}
 function renderAfterCalc(anim){updateBadges();drawEd();if(ST.view==='calculo')renderCalc(anim);if(ST.view==='modelo')show3D(true);if(ST.view==='verif')renderVerif();if(ST.view==='metrados')renderBom()}
 
 /* ================= Editor ================= */
@@ -115,7 +119,7 @@ const ptGet=id=>String(id).startsWith('sh:')?(ST.P.shafts||[])[+id.slice(3)]:ST.
 const ptName=id=>String(id).startsWith('sh:')?`Ducto ${+id.slice(3)+2}`:PTS[id];
 const curLv=()=>ST.P&&(ST.P.levels.find(l=>l.id===ST.lv)||ST.P.levels[0]);
 function setTool(t){ST.tool=t;ST.cal=t==='cal'?{pts:[]}:null;$$('#toolbar .tool').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===t)));
- const H={sel:'Selecciona y arrastra para mover. Arrastra un vértice de un ambiente para cambiar su tamaño. Arrastra el fondo vacío para desplazarte.',room:'Arrastra para dibujar un ambiente rectangular. Se ajusta a 5 cm.',fx:`Haz clic para colocar: ${FX[$('#fxType').value].n}.`,pt:`Haz clic para ubicar: ${$('#ptType').value==='ductoX'?'un ducto vertical adicional':PTS[$('#ptType').value]}.`,del:'Haz clic sobre un elemento para borrarlo.',cal:'Marca dos puntos de una cota conocida del plano (por ejemplo, el ancho 4.55 m).',bg:'Arrastra para alinear el plano de fondo con los ambientes.',op:`Arrastra a lo largo de un muro para colocar: ${$('#opType').value}. Se ajusta al eje del muro.`,stair:'Arrastra un rectángulo para la escalera. Define peldaños y sentido en el panel.'};
+ const H={sel:'Selecciona y arrastra para mover. Arrastra un vértice de un ambiente para cambiar su tamaño. Arrastra en un espacio vacío para seleccionar por ventana (hacia la derecha: lo que queda dentro; hacia la izquierda: lo que toca). Para desplazar la vista: clic derecho, rueda presionada o Espacio + arrastrar.',room:'Arrastra para dibujar un ambiente rectangular. Se ajusta a 5 cm; con la referencia a objetos (F3) también se pega a esquinas y puntos medios de lo ya dibujado. Si queda pegado a otro ambiente, se deja el espesor del muro.',fx:`Haz clic para colocar: ${FX[$('#fxType').value].n}.`,pt:`Haz clic para ubicar: ${$('#ptType').value==='ductoX'?'un ducto vertical adicional':PTS[$('#ptType').value]}.`,del:'Haz clic sobre un elemento para borrarlo.',cal:'Marca dos puntos de una cota conocida del plano (por ejemplo, el ancho 4.55 m).',bg:'Arrastra para alinear el plano de fondo con los ambientes.',op:`Arrastra a lo largo de un muro para colocar: ${$('#opType').value}. Se ajusta al eje del muro.`,stair:'Arrastra un rectángulo para la escalera. Define peldaños y sentido en el panel.'};
  $('#edhelp').textContent=H[t]||'';drawEd();renderSide()}
 $('#toolbar').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b||e.target.tagName==='SELECT')return;setTool(b.dataset.tool)});
 $('#fxType').addEventListener('change',()=>setTool('fx'));$('#opType').addEventListener('change',()=>setTool('op'));$('#ptType').addEventListener('change',()=>setTool('pt'));
@@ -240,7 +244,7 @@ function endPtr(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if
  else if(drag.mode==='new'&&drag.kind==='stair'){const x0=Math.min(drag.x0,drag.x1),x1=Math.max(drag.x0,drag.x1),y0=Math.min(drag.y0,drag.y1),y1=Math.max(drag.y0,drag.y1);
   if(x1-x0>=0.5&&y1-y0>=0.5){const s={id:uid('e'),x0,y0,x1,y1,steps:Math.max(6,Math.round(Math.max(x1-x0,y1-y0)/0.28)),dir:(y1-y0)>=(x1-x0)?'-y':'x'};(l.stairs=l.stairs||[]).push(s);ST.sel={t:'stair',id:s.id};markDirty()}}
  else if(drag.mode==='new'){const x0=Math.min(drag.x0,drag.x1),x1=Math.max(drag.x0,drag.x1),y0=Math.min(drag.y0,drag.y1),y1=Math.max(drag.y0,drag.y1);
-  if(x1-x0>=0.4&&y1-y0>=0.4){const r={id:uid('r'),name:`Ambiente ${l.rooms.length+1}`,type:'dormitorio',x0,y0,x1,y1,ventana:true};l.rooms.push(r);ST.sel={t:'room',id:r.id};markDirty();toast('Ambiente creado. Define su nombre y tipo en el panel.')}}
+  if(x1-x0>=0.4&&y1-y0>=0.4){const r={id:uid('r'),name:`Ambiente ${l.rooms.length+1}`,type:'dormitorio',x0,y0,x1,y1,ventana:false};const gm=wallGap(l,r);l.rooms.push(r);ST.sel={t:'room',id:r.id};markDirty();toast(gm?gm+' Define su nombre y tipo en el panel.':'Ambiente creado. Define su nombre y tipo en el panel.',gm?5000:undefined)}}
  else if(drag.mode==='win'){const l=curLv();const tiny=Math.abs(drag.x1-drag.x0)*ST.cam.k<4*DPR&&Math.abs(drag.y1-drag.y0)*ST.cam.k<4*DPR;
   if(tiny){if(!drag.add){ST.sel=null;ST.multi=[]}}else{const got=inWindow(l,drag.x0,drag.y0,drag.x1,drag.y1,drag.x1<drag.x0);const base=drag.add?selection():[];const keys=new Set(base.map(hkey));got.forEach(h=>{if(!keys.has(hkey(h)))base.push(h)});ST.multi=base;ST.sel=base[0]||null}}
  else if(drag.moved){if(drag.mode==='corner'){const r=drag.r;if(r.x0>r.x1)[r.x0,r.x1]=[r.x1,r.x0];if(r.y0>r.y1)[r.y0,r.y1]=[r.y1,r.y0]}markDirty()}
@@ -259,7 +263,7 @@ function renderSide(){if(!ST.P)return;const l=curLv(),P=ST.P,s=ST.sel;let h='';
  const sl=selection();if(sl.length>1)h+=multiCard(l,sl);else if(s&&XT[s.t])h+=extraCard(l,s);else if(s){const it=itemOf(l,s);
   if(it){if(s.t==='room')h+=`<div class="card"><h3>Ambiente</h3><label class="f">Nombre<input type="text" data-f="name" value="${esc(it.name)}"></label>
    <label class="f">Tipo<select data-f="type">${Object.entries(ROOM_TYPES).map(([k,v])=>`<option value="${k}"${k===it.type?' selected':''}>${v}</option>`).join('')}</select></label>
-   <label class="chk"><input type="checkbox" data-f="ventana"${it.ventana?' checked':''}> Tiene ventana / ventilación natural</label><label class="f">Altura de cielo propia (m, vacío = la del nivel)<input type="number" step="0.05" min="1.8" data-f="rh" value="${it.h??''}"></label>
+   ${(()=>{const lw=(l.openings||[]).some(o=>o.type==='ventana'),g=it.grp?l.rooms.filter(q=>q.grp===it.grp):[it],w=g.some(q=>opsOn(l,q,['ventana']).length),d=g.some(q=>opsOn(l,q,['puerta','vano']).length);return lw?`<p class="hint">Según el dibujo: ${w?'<b style="color:var(--ok)">con ventana</b>':'<b style="color:var(--warn)">sin ventana</b>'} · ${d?'con puerta':'<b style="color:var(--warn)">sin puerta</b>'}${w?'':(it.type==='bano'||it.type==='cocina'?' — se propondrá un extractor de aire':'')}</p>`:`<label class="chk"><input type="checkbox" data-f="ventana"${it.ventana?' checked':''}> Tiene ventana (este piso aún no tiene ventanas dibujadas)</label>`})()}<label class="f">Altura de cielo propia (m, vacío = la del nivel)<input type="number" step="0.05" min="1.8" data-f="rh" value="${it.h??''}"></label>
    <div class="g2"><label class="f">X (m)<input type="number" step="0.05" data-f="x0" value="${it.x0}"></label><label class="f">Y (m)<input type="number" step="0.05" data-f="y0" value="${it.y0}"></label>
    <label class="f">Ancho (m)<input type="number" step="0.05" min="0.3" data-f="w" value="${fmt(it.x1-it.x0).replace(',','')}"></label><label class="f">Largo (m)<input type="number" step="0.05" min="0.3" data-f="h" value="${fmt(it.y1-it.y0).replace(',','')}"></label></div>
    <div class="row"><span class="hint">${fmt((it.x1-it.x0)*(it.y1-it.y0),2)} m²</span><button class="btn sm danger" data-side="del" type="button" style="margin-left:auto">Borrar ambiente</button></div></div>`;
@@ -300,7 +304,7 @@ $('#side').addEventListener('input',e=>{const t=e.target,l=curLv(),s=ST.sel;
   else if(f==='w'){const v=+t.value;if(v>0.2)it.x1=+(it.x0+v).toFixed(2)}else if(f==='h'){const v=+t.value;if(v>0.2)it.y1=+(it.y0+v).toFixed(2)}
   else if(f==='x0'){const w=it.x1-it.x0;it.x0=+t.value;it.x1=+(it.x0+w).toFixed(2)}else if(f==='y0'){const h=it.y1-it.y0;it.y0=+t.value;it.y1=+(it.y0+h).toFixed(2)}
   else if(f==='x'||f==='y')it[f]=+t.value;else if(f==='rot')it.rot=+t.value;
-  if(s.t==='room'&&it.grp&&/^(name|type|ventana)$/.test(f))l.rooms.forEach(r=>{if(r.grp===it.grp&&r!==it)r[f]=it[f]});markDirty();drawEd();if(t.tagName==='SELECT'||t.type==='checkbox')renderSide()}
+  if(s.t==='room'&&it.grp&&/^(name|type|ventana)$/.test(f))l.rooms.forEach(r=>{if(r.grp===it.grp&&r!==it)r[f]=it[f]});markDirty();drawEd();if(t.tagName==='SELECT'||t.type==='checkbox'){renderSide();const n=document.querySelector(`#side [data-f="${f}"]`);if(n)n.focus({preventScroll:true})}}
  if(t.dataset.lvf){const f=t.dataset.lvf;l[f]=f==='name'?t.value:+t.value;markDirty();if(f==='name')renderLevels()}
  if(t.dataset.pf){ST.P.params[t.dataset.pf]=+t.value;markDirty()}
  if(t.dataset.bgop!==undefined){l.bg.op=+t.value;drawEd()}});

@@ -242,3 +242,7 @@ body.pres{background:#000}
 .presrec{color:#ff5a6b;font-weight:600;font-size:13px;padding:0 6px;animation:recb 1.2s infinite}
 @keyframes recb{50%{opacity:.35}}
 .t3.pres{color:var(--brand);font-weight:600}
+
+.nmsg{font-size:13px;line-height:1.45;padding:10px 12px;border-radius:8px;margin:8px 0;border:1px solid var(--line)}
+.nmsg.warn{border-color:color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.nmsg.ok{border-color:color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}

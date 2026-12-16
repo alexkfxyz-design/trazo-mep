@@ -226,7 +226,7 @@ function prepPlan(P){return Object.assign({},P,{levels:P.levels.map(l=>{const ha
   const rooms=l.rooms.map(r=>{const g=grp(r),win=g.some(q=>opsOn(l,q,['ventana']).length>0),door=g.some(q=>opsOn(l,q,['puerta','vano']).length>0);
    return Object.assign({},r,{ventana:hasWin?win:!!r.ventana,_win:win,_door:door,_winSrc:hasWin?'dibujo':'casilla'})});
   return Object.assign({},l,{rooms,_hasOps:hasOps,_hasWin:hasWin})})})}
-function planChecks(lv,ck){const HAB=['dormitorio','sala','comedor','estudio','local'],REF='Revisión del plano';
+function planChecks(lv,ck,P){const HAB=['dormitorio','sala','comedor','estudio','local'],REF='Revisión del plano';
  for(const l of lv){const rs=l.rooms.filter(r=>r.type!=='balcon');if(!rs.length)continue;let bad=0;
   if(!l._hasOps)ck('plano','Puertas y ventanas dibujadas',REF,'ninguna','puertas y ventanas en el plano','warn',`${l.name}: no hay vanos dibujados; la ventilación natural se toma de la casilla «Tiene ventana» de cada ambiente`);
   else{const seen=new Set();
@@ -240,7 +240,12 @@ function planChecks(lv,ck){const HAB=['dormitorio','sala','comedor','estudio','l
    const ox=Math.min(a.x+wa/2,b.x+wb/2)-Math.max(a.x-wa/2,b.x-wb/2),oy=Math.min(a.y+da/2,b.y+db/2)-Math.max(a.y-da/2,b.y-db/2);
    if(ox>0.02&&oy>0.02&&ox*oy>0.25*Math.min(wa*da,wb*db)){nOv++;const r=roomOfPt(l,(a.x+b.x)/2,(a.y+b.y)/2);
     ck('plano','Aparatos superpuestos',REF,`${(FX[a.type]||{}).n||a.type} sobre ${(FX[b.type]||{}).n||b.type}`,'sin superposición','fail',`${r?r.name:'fuera de ambientes'} · ${l.name}`)}}
-  if(fx.length>1&&!nOv)ck('plano','Aparatos superpuestos',REF,'ninguno',`${fx.length} aparatos sin superposición`,'ok',l.name)}}
+  if(fx.length>1&&!nOv)ck('plano','Aparatos superpuestos',REF,'ninguno',`${fx.length} aparatos sin superposición`,'ok',l.name);
+  // datos que trae el modelo IFC
+  const oc=l.rooms.filter(r=>r.ocup!=null);if(oc.length)ck('fire','Carga de ocupación (modelo IFC)','Dato del modelo BIM',`${oc.reduce((a,r)=>a+(+r.ocup||0),0)} personas en ${oc.length} recintos`,'para incendio y evacuación según destino','info',l.name);
+  const ds=(l.openings||[]).filter(o=>o.type==='puerta'&&o.src==='ifc');if(ds.length){const ex=ds.filter(o=>o.exit===true).length,ac=ds.filter(o=>o.acc===true).length,wm=ds.filter(o=>o.w).map(o=>o.w);
+   ck('plano','Puertas del modelo IFC','Dato del modelo BIM',`${ds.length} puertas · ${ex} de escape · ${ac} accesibles`,wm.length?`ancho ${fmt(Math.min(...wm),2)}–${fmt(Math.max(...wm),2)} m`:'sin anchos en el modelo','info',l.name)}}
+ if(P&&P.bim)P.bim.issues.filter(i=>i.sev==='warn').forEach(i=>ck('plano','Modelo BIM: '+i.label,'Datos del IFC «'+P.bim.file+'»',`${i.n}${i.of>1?' de '+i.of:''}`,'dato completo','warn',i.why))}
 
 function compute(P,N,opts={}){P=prepPlan(P);N=extNorm(N);applyAgents(P,N);
  const R={checks:[],fixes:[],bom:[],circuits:[],logs:[],ev:{drain:0,water:0,power:0,vent:0,fire:0},D2:{drain:[],water:[],power:[],vent:[],fire:[]},nodes:[],stats:{},norm:N.id,normName:N.nombre,totals:{}};
@@ -250,7 +255,7 @@ function compute(P,N,opts={}){P=prepPlan(P);N=extNorm(N);applyAgents(P,N);
  const need=['medidor','salida','tablero'];if(lv.length>1)need.push('ducto');
  const miss=need.filter(k=>!pts[k]);if(miss.length){R.error='Faltan puntos en el plano: '+miss.map(k=>PTS[k]).join(', ')+'.';return R}
  if(!lv.some(l=>l.rooms.length)){R.error='Dibuja al menos un ambiente.';return R}
- planChecks(lv,(sys,name,ref,val,lim,st,where)=>R.checks.push({sys,name,ref,val,lim,st,where:where||''}));
+ planChecks(lv,(sys,name,ref,val,lim,st,where)=>R.checks.push({sys,name,ref,val,lim,st,where:where||''}),P);
  const lvOf=id=>P.levels.find(l=>l.id===id)||L1;
  {const big=Math.max(...lv.map(l=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;l.rooms.forEach(r=>{x0=Math.min(x0,r.x0);y0=Math.min(y0,r.y0);x1=Math.max(x1,r.x1);y1=Math.max(y1,r.y1)});return l.rooms.length?(x1-x0)*(y1-y0):0}));CELL=opts.cell||(big>1500?0.25:big>400?0.2:0.1);R.cell=CELL}
  TCACHE.clear();

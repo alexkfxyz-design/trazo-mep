@@ -32,6 +32,17 @@ async function ifcRead(file,onStep){const step=m=>onStep&&onStep(m);const api=aw
  // nombres
  const nameOf=id=>{const l=L(id);return [V(l.LongName),V(l.Name),V(l.ObjectType),V(l.Description)].filter(Boolean).join(' ')};
  els.forEach(e=>{e.st=stOf(e.id);const l=L(e.id);e.name=nameOf(e.id);e.label=String(V(l.LongName)||V(l.Name)||'');e.pre=V(l.PredefinedType)});
+ // propiedades (Psets) y cantidades (Qto) de cada elemento, incluidas las heredadas de su tipo
+ step('Leyendo propiedades…');const props=new Map();const B=v=>v==='T'||v===true?true:v==='F'||v===false?false:v;
+ const pdef=pid=>{const pd=L(pid),out={};(pd.HasProperties||[]).forEach(r=>{const p=L(V(r)),pn=V(p.Name);if(!pn)return;const nv=p.NominalValue;out[pn]=B(nv&&nv.value!==undefined?nv.value:V(nv))});
+  (pd.Quantities||[]).forEach(r=>{const q=L(V(r)),qn=V(q.Name);if(!qn)return;const v=[q.AreaValue,q.LengthValue,q.VolumeValue,q.CountValue,q.WeightValue].map(V).find(x=>x!=null);out[qn]=v});return [String(V(pd.Name)||''),out]};
+ const put=(id,nm,o,under)=>{const P=props.get(id)||{};P[nm]=under?Object.assign({},o,P[nm]||{}):Object.assign(P[nm]||{},o);props.set(id,P)};
+ if(W.IFCRELDEFINESBYPROPERTIES!==undefined)ids(W.IFCRELDEFINESBYPROPERTIES).forEach(r=>{const l=L(r);const defs=[].concat(l.RelatingPropertyDefinition||[]);defs.forEach(d=>{const [nm,o]=pdef(V(d));(l.RelatedObjects||[]).forEach(e=>put(V(e),nm,o))})});
+ if(W.IFCRELDEFINESBYTYPE!==undefined)ids(W.IFCRELDEFINESBYTYPE).forEach(r=>{const l=L(r),ty=L(V(l.RelatingType));(ty.HasPropertySets||[]).forEach(ps=>{const [nm,o]=pdef(V(ps));(l.RelatedObjects||[]).forEach(e=>put(V(e),nm,o,true))})});
+ const pv=(P,k)=>{if(!P)return undefined;for(const ps in P)if(P[ps][k]!==undefined&&P[ps][k]!==null&&P[ps][k]!=='')return P[ps][k];return undefined};
+ els.forEach(e=>{const l=L(e.id),P=props.get(e.id);e.ow=+V(l.OverallWidth)||null;e.oh=+V(l.OverallHeight)||null;e.hasName=!!(V(l.LongName)||V(l.Name));e.longName=!!V(l.LongName);
+  e.fire=pv(P,'FireRating');e.ext=pv(P,'IsExternal');e.acc=pv(P,'HandicapAccessible');e.exit=pv(P,'FireExit');e.occ=pv(P,'OccupancyNumber');e.area=pv(P,'NetFloorArea')??pv(P,'GrossFloorArea');e.npset=P?Object.keys(P).length:0});
+ const elevAttr=ids(W.IFCBUILDINGSTOREY).map(id=>V(L(id).Elevation));sts.forEach((s,i)=>s.hasElev=elevAttr[i]!=null);
  api.CloseModel(m);return {sts,els,ctx,tris}}
 // muro → eje y espesor (rectángulo de área mínima por componentes principales)
 function wallSeg(e){const p=e.xz,n=p.length/3;if(n<4)return null;let mx=0,mz=0;for(let i=0;i<n;i++){mx+=p[i*3];mz+=p[i*3+1]}mx/=n;mz/=n;let a=0,b=0,c=0;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz;a+=dx*dx;b+=dx*dz;c+=dz*dz}
@@ -59,22 +70,23 @@ async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');l
  const scale=sts.some(s=>Math.abs(s.elevRaw)>200)?0.001:1;sts.forEach(s=>{const ys=all.filter(e=>e.st===s.id&&(e.t==='wall'||e.t==='slab'||e.t==='space')).map(e=>e.min[1]).sort((a,b)=>a-b);s.elev=ys.length?ys[Math.floor(ys.length*0.3)]:s.elevRaw*scale});
  // elementos sin piso: al piso más cercano por debajo
  const sorted=sts.slice().sort((a,b)=>a.elev-b.elev);all.forEach(e=>{if(e.st!=null)return;let s=sorted[0];for(const q of sorted)if(e.min[1]>=q.elev-0.3)s=q;e.st=s?s.id:null});
- const g0=sorted.find(s=>s.elev>=-0.3)||sorted[0];const E0=g0?g0.elev:0;
+ // piso de referencia (nivel 0): el de cota más cercana a 0 si el modelo trae cotas; si no, el más bajo sobre el terreno
+ const g0=sorted.length&&sorted.every(s=>s.hasElev)?sorted.slice().sort((a,b)=>Math.abs(a.elevRaw)-Math.abs(b.elevRaw))[0]:(sorted.find(s=>s.elev>=-0.3)||sorted[0]);const E0=g0?g0.elev:0;
  const xs=all.filter(e=>e.t==='wall'||e.t==='space'||e.t==='slab');const ox=Math.min(...xs.map(e=>e.min[0])),oy=Math.min(...xs.map(e=>e.min[2]));
  const P={id:uid('p'),nombre:file.name.replace(/\.ifc$/i,'').replace(/[_-]+/g,' ').trim(),ubicacion:'',normId:ST.P?ST.P.normId:'pe-rne',params:{presion:18,f_acc:1.2},points:{},levels:[],auto:true,src:'ifc'};
  const base=mode==='add'&&ST.P?ST.P:null;const tgt=base||P;const st={terma:false,hasLav:false};const ctxBy={};const rep={levels:0,rooms:0,walls:0,fx:0,ops:0,names:[]};
  sorted.forEach((s,i)=>{const mine=all.filter(e=>e.st===s.id);const sh=(x,y)=>[+(x-ox).toFixed(3),+(y-oy).toFixed(3)];
-  const walls=mine.filter(e=>e.t==='wall').map(wallSeg).filter(Boolean).map(w=>{const a=sh(w.x1,w.y1),b=sh(w.x2,w.y2);return {id:uid('w'),x1:a[0],y1:a[1],x2:b[0],y2:b[1],t:+w.t.toFixed(3),h:+w.h.toFixed(2),src:'ifc'}});
-  const ops=mine.filter(e=>e.t==='door'||e.t==='window').map(e=>{const [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);const horiz=(x1-x0)>=(y1-y0);const cx=(x0+x1)/2,cy=(y0+y1)/2;
-   return {id:uid('o'),type:e.t==='door'?'puerta':'ventana',x0:horiz?x0:cx,y0:horiz?cy:y0,x1:horiz?x1:cx,y1:horiz?cy:y1,h:+(e.max[1]-e.min[1]).toFixed(2),sill:+Math.max(0,e.min[1]-s.elev).toFixed(2),src:'ifc'}});
+  const walls=mine.filter(e=>e.t==='wall').map(e=>{const w=wallSeg(e);if(w){w.fire=e.fire;w.ext=e.ext}return w}).filter(Boolean).map(w=>{const a=sh(w.x1,w.y1),b=sh(w.x2,w.y2);return {id:uid('w'),x1:a[0],y1:a[1],x2:b[0],y2:b[1],t:+w.t.toFixed(3),h:+w.h.toFixed(2),src:'ifc',fire:w.fire||undefined,ext:w.ext}});
+  const ops=mine.filter(e=>e.t==='door'||e.t==='window').map(e=>{let [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);const horiz=(x1-x0)>=(y1-y0);const cx=(x0+x1)/2,cy=(y0+y1)/2;const ow=e.ow?(e.ow>20?e.ow/1000:e.ow):0;if(ow>Math.max(x1-x0,y1-y0)){if(horiz){x0=cx-ow/2;x1=cx+ow/2}else{y0=cy-ow/2;y1=cy+ow/2}}
+   return {id:uid('o'),type:e.t==='door'?'puerta':'ventana',x0:+(horiz?x0:cx).toFixed(3),y0:+(horiz?cy:y0).toFixed(3),x1:+(horiz?x1:cx).toFixed(3),y1:+(horiz?cy:y1).toFixed(3),h:+(e.oh||e.max[1]-e.min[1]).toFixed(2),sill:+Math.max(0,e.min[1]-s.elev).toFixed(2),src:'ifc',w:e.ow?+(e.ow>20?e.ow/1000:e.ow).toFixed(3):undefined,fire:e.fire||undefined,acc:e.acc,exit:e.exit}});
   let rooms=mine.filter(e=>e.t==='space').map(e=>{const [x0,y0]=sh(e.min[0],e.min[2]),[x1,y1]=sh(e.max[0],e.max[2]);const nm=titleCase(e.label.split(/\s+/).slice(0,5).join(' '))||'Ambiente';
-   const up=String(e.name).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');let ty=null;for(const part of up.split(/\s+(?=[A-Z])/))if(!ty)ty=roomTypeOf(part);ty=ty||roomTypeOf(up)||'sala';return {id:uid('r'),name:nm,type:ty,x0,y0,x1,y1,ventana:true,src:'ifc'}}).filter(r=>r.x1-r.x0>0.3&&r.y1-r.y0>0.3);
+   const up=String(e.name).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');const nrm=t=>String(t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z ]+/g,' ').replace(/\s+/g,' ').trim();let ty=roomTypeOf(nrm(e.label))||roomTypeOf(nrm(e.name));if(!ty)for(const part of nrm(e.name).split(' '))if(!ty&&part.length>2)ty=roomTypeOf(part);const guess=!ty;ty=ty||'sala';e.tyGuess=guess;return {id:uid('r'),name:nm,type:ty,x0,y0,x1,y1,ventana:true,src:'ifc',areaIfc:e.area!=null?+(+e.area).toFixed(2):undefined,ocup:e.occ!=null?+e.occ:undefined}}).filter(r=>r.x1-r.x0>0.3&&r.y1-r.y0>0.3);
   if(!rooms.length&&walls.length){const bb=[Math.min(...walls.map(w=>Math.min(w.x1,w.x2))),Math.min(...walls.map(w=>Math.min(w.y1,w.y2))),Math.max(...walls.map(w=>Math.max(w.x1,w.x2))),Math.max(...walls.map(w=>Math.max(w.y1,w.y2)))];
    rooms=roomsFromWalls(walls,ops,bb).map((r,k)=>({id:uid('r'),name:`Ambiente ${k+1}`,type:'sala',fromWalls:true,x0:+r.x0.toFixed(2),y0:+r.y0.toFixed(2),x1:+r.x1.toFixed(2),y1:+r.y1.toFixed(2),ventana:true}))}
   // nombres repetidos → numerar
   const cnt={};rooms.forEach(r=>cnt[r.name]=(cnt[r.name]||0)+1);const kk={};rooms.forEach(r=>{if(cnt[r.name]>1){kk[r.name]=(kk[r.name]||0)+1;r.name+=' '+kk[r.name]}});
   const fx=[];mine.filter(e=>['san','term','furn','proxy','app'].includes(e.t)).forEach(e=>{let ty=e.t==='san'&&e.pre&&IFC_PRE[e.pre]!==undefined?IFC_PRE[e.pre]:null;if(!ty){const up=String(e.name).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');for(const [rx,t] of IFC_FX)if(rx.test(up)){ty=t;break}}
-   if(!ty)return;const [x,y]=sh((e.min[0]+e.max[0])/2,(e.min[2]+e.max[2])/2);fx.push({id:uid('f'),type:ty,x,y,src:'ifc'})});
+   if(!ty){if(e.t==='san')e.unk=true;return}const [x,y]=sh((e.min[0]+e.max[0])/2,(e.min[2]+e.max[2])/2);fx.push({id:uid('f'),type:ty,x,y,src:'ifc'})});
   // ambientes formados entre muros: el tipo sale de los aparatos que contienen
   const NM={bano:'Baño',cocina:'Cocina',lavanderia:'Lavandería'},nn={};rooms.filter(r=>r.fromWalls).forEach(r=>{const tin=fx.filter(f=>f.x>=r.x0&&f.x<=r.x1&&f.y>=r.y0&&f.y<=r.y1).map(f=>f.type);
    const ty=tin.some(t=>['wc','ducha','tina','urinario','bidet'].includes(t))?'bano':tin.some(t=>['lavaplatos','cocina','horno'].includes(t))?'cocina':tin.some(t=>['lavadora','lavadero','secadora'].includes(t))?'lavanderia':null;
@@ -91,6 +103,7 @@ async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');l
    const P3=c.pos;for(let k=0;k<P3.length;k+=3){b.pos.push(+(P3[k]-ox).toFixed(3),+(P3[k+1]-E0).toFixed(3),+(P3[k+2]-oy).toFixed(3))}for(let k=0;k<c.idx.length;k++)b.idx.push(c.idx[k]+b.n);b.n+=P3.length/3});
   ctxBy[l.id]=Object.values(buckets).map(b=>({col:b.col,wall:b.wall,pos:new Float32Array(b.pos),idx:new Uint32Array(b.idx)}))});
  if(!rep.levels){$('#modal').hidden=true;toast('El IFC no trae pisos con muros ni espacios que se puedan usar.',7000);return}
+ tgt.bim=ifcQuality(file.name,sts,all,sorted);
  // puntos de conexión y ductos
  const lv=tgt.levels.slice().sort((a,b)=>a.elev-b.elev),ground=lv.find(l=>l.elev>=-0.05&&l.rooms.length)||lv.find(l=>l.rooms.length);
  if(ground){const bx=[Math.min(...ground.rooms.map(r=>r.x0)),Math.min(...ground.rooms.map(r=>r.y0)),Math.max(...ground.rooms.map(r=>r.x1)),Math.max(...ground.rooms.map(r=>r.y1))];const r2=v=>+v.toFixed(2);
@@ -103,6 +116,7 @@ async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');l
  showModal(`<h3>${base?'Pisos del modelo 3D agregados':'Proyecto creado desde el modelo 3D'}</h3>
   <div class="kpis"><div class="kpi"><b>${rep.levels}</b><span>niveles</span></div><div class="kpi"><b>${rep.rooms}</b><span>ambientes</span></div><div class="kpi"><b>${rep.walls}</b><span>muros</span></div><div class="kpi"><b>${rep.fx}</b><span>aparatos del modelo</span></div></div>
   <div class="diff" style="max-height:28vh;overflow:auto">${lv.filter(l=>rep.names.includes(l.name)).map(l=>`<div><span><b>${esc(l.name)}</b> · nivel ${fmt(l.elev,2)} m · ${l.rooms.length} ambientes · ${(l.wallsUser||[]).length} muros · ${(l.openings||[]).length} vanos</span></div>`).join('')}</div>
+  <h4 style="margin:10px 0 4px">Revisión de datos del modelo</h4>${bimHtml(tgt.bim,false)}
   <p class="hint">Los ambientes salen de los <b>espacios</b> del modelo (en Revit: habitaciones exportadas como IfcSpace); si el modelo no los trae se forman entre los muros y quedan como «Ambiente n» para que les pongas nombre. ${rep.auto?`Se propusieron ${rep.auto} aparatos donde el modelo no traía ninguno. `:''}El modelo original se muestra en la vista 3D.</p>
   <div class="row"><button class="btn primary" type="button" data-act="mclose">Revisar el plano</button><button class="btn" type="button" onclick="document.getElementById('modal').hidden=true;showView('modelo')">Ver en 3D</button></div>`)}
 // el modelo original no se guarda en la nube (puede pesar decenas de MB): queda en este navegador
@@ -126,3 +140,28 @@ function ifcCtxFor(l){if(!(l.src&&l.src.ifc)||!ST.P)return null;const pid=ST.P.i
 // importación: los .ifc van por su propio lector; el resto sigue igual
 {const _oi=openImport;openImport=async function(files,mode){files=[...files];const ifcs=files.filter(f=>/\.ifc$/i.test(f.name)),rest=files.filter(f=>!/\.ifc$/i.test(f.name));
   for(let i=0;i<ifcs.length;i++)await ifcImport(ifcs[i],i===0&&!rest.length?mode:'add');if(rest.length)return _oi(rest,ifcs.length?'add':mode)}}
+
+/* ---------- revisión de datos del modelo BIM ---------- */
+// qué trae y qué le falta al IFC antes de que trabajen los agentes
+function ifcQuality(fname,sts,all,sorted){const stN=id=>{const s=sts.find(x=>x.id===id);return s?titleCase(s.name):'sin piso'};const by=t=>all.filter(e=>e.t===t);
+ const sp=by('space'),wl=by('wall'),dr=by('door'),wn=by('window'),sa=by('san');
+ const counts=[['Pisos',sts.length],['Espacios',sp.length],['Muros',wl.length],['Puertas',dr.length],['Ventanas',wn.length],['Artefactos sanitarios',sa.length],['Escaleras',by('stair').length],['Losas',by('slab').length],['Otros elementos',all.filter(e=>!['space','wall','door','window','san','stair','slab'].includes(e.t)).length]];
+ const ex=(arr,lab)=>arr.slice(0,4).map(e=>`${e.label||lab} (#${e.id}) · ${stN(e.st)}`);const issues=[];
+ const add=(k,label,sev,arr,lab,why)=>{if(arr.length)issues.push({k,label,sev,n:arr.length,of:lab.of,ex:ex(arr,lab.n),why})};
+ add('storey_elev','Pisos sin cota (Elevation)','warn',sts.filter(s=>!s.hasElev).map(s=>({id:s.id,label:s.name,st:s.id})),{n:'Piso',of:sts.length},'la altura de cada piso se estimó desde sus muros y losas');
+ if(!sp.length)issues.push({k:'space_none',label:'El modelo no trae espacios (IfcSpace)',sev:'warn',n:1,of:1,ex:[],why:'los ambientes se armaron entre los muros; en Revit hay que exportar las habitaciones (Rooms)'});
+ add('space_name','Espacios sin nombre (o solo con número)','warn',sp.filter(e=>!e.hasName||(!e.longName&&/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]*$/.test(e.label))),{n:'Espacio',of:sp.length},'quedan como «Ambiente»: el agente no sabe si es baño, cocina o dormitorio');
+ add('space_type','Espacios con nombre no reconocido','info',sp.filter(e=>e.hasName&&e.tyGuess&&/[A-Za-z]/.test(e.label)),{n:'Espacio',of:sp.length},'se tomaron como sala; revisa el tipo en el plano');
+ add('space_area','Espacios sin superficie neta (NetFloorArea)','info',sp.filter(e=>e.area==null),{n:'Espacio',of:sp.length},'se usa el área del dibujo');
+ add('space_occ','Espacios sin ocupación (OccupancyNumber)','info',sp.filter(e=>e.occ==null),{n:'Espacio',of:sp.length},'sin este dato no se puede calcular la carga de ocupación para incendio y evacuación');
+ add('door_w','Puertas sin ancho (OverallWidth)','warn',dr.filter(e=>!e.ow),{n:'Puerta',of:dr.length},'el ancho se midió desde la geometría; hace falta para revisar accesibilidad y evacuación');
+ add('door_acc','Puertas sin dato de accesibilidad (HandicapAccessible)','info',dr.filter(e=>e.acc==null),{n:'Puerta',of:dr.length},'necesario para revisar la ruta accesible');
+ add('wall_fire','Muros sin resistencia al fuego (FireRating)','warn',wl.filter(e=>!e.fire),{n:'Muro',of:wl.length},'necesario para la revisión de incendio');
+ add('wall_ext','Muros sin indicar si son exteriores (IsExternal)','info',wl.filter(e=>e.ext==null),{n:'Muro',of:wl.length},'se dedujo por su posición');
+ add('win_size','Ventanas sin medidas (OverallWidth / OverallHeight)','info',wn.filter(e=>!e.ow||!e.oh),{n:'Ventana',of:wn.length},'la superficie de ventana se midió desde la geometría');
+ add('san_type','Artefactos sanitarios sin tipo','warn',sa.filter(e=>e.unk),{n:'Artefacto',of:sa.length},'no se sabe si es inodoro, lavamanos o ducha: no se conectan a las redes');
+ const tot=sp.length+wl.length+dr.length+wn.length+sa.length;return {file:fname,date:new Date().toLocaleDateString('es-CL'),counts,issues,tot}}
+function bimHtml(B,full){if(!B)return '';const warn=B.issues.filter(i=>i.sev==='warn'),info=B.issues.filter(i=>i.sev!=='warn');
+ const row=i=>`<div class="ci"><span class="ic" style="color:var(${i.sev==='warn'?'--warn':'--muted'})">●</span><div>${esc(i.label)}: <b>${i.n}${i.of>1?' de '+i.of:''}</b><small>${esc(i.why)}${full&&i.ex.length?' · '+esc(i.ex.join('; ')):''}</small></div></div>`;
+ return `<div class="bimc"><p class="hint">${B.counts.filter(c=>c[1]).map(c=>`${esc(c[0])}: <b>${c[1]}</b>`).join(' · ')}</p>
+  ${B.issues.length?`<div class="clist">${warn.map(row).join('')}${info.map(row).join('')}</div>`:'<p class="hint">✓ El modelo trae todos los datos que usa Trazo MEP.</p>'}</div>`}

@@ -15,6 +15,7 @@ function renderCalc(anim=true){const box=$('#calc');const R=ST.R;
   <div class="big"><b id="totev">0</b><span>estados de ruta evaluados por los agentes</span></div>${allLv.length>4?`<label class="f">Nivel que se muestra en los agentes<select data-aglv>${allLv.map(l=>`<option value="${l.id}"${l.id===ST.agLv?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>`:''}</div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><h4>Bitácora</h4><div class="log" id="clog"></div></div></div></div>
   ${planCard(R)}
+  ${ST.P.bim&&typeof bimHtml==='function'?`<div class="card"><div class="row"><h3>Datos del modelo BIM</h3><span class="hint" style="margin-left:auto">${esc(ST.P.bim.file)} · revisado ${esc(ST.P.bim.date)}</span></div>${bimHtml(ST.P.bim,true)}</div>`:''}
   ${SYS.map(s=>{const ck=R.checks.filter(c=>c.sys===s.key);return `<div class="card agent" id="ag-${s.key}"><div class="info"><div class="hd"><span class="sw" style="background:var(${SYS_COL[s.key]})"></span>Agente ${s.n} · ${s.name}<span class="st" id="st-${s.key}">en espera</span></div>
    <span class="hint mono">${esc(N[{drain:'desague',water:'agua',power:'elec',vent:'vent',fire:'incendio'}[s.key]].ref)}</span>
    <div class="s1" id="s1-${s.key}">—</div><div class="s2" id="s2-${s.key}">—</div>

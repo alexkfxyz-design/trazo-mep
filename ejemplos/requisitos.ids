@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <ids:info><ids:title>Requisitos NexusCode para especialidades MEP</ids:title></ids:info>
+  <ids:specifications>
+    <ids:specification name="Muros con resistencia al fuego" ifcVersion="IFC4">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded"><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+      <ids:requirements><ids:property dataType="IFCLABEL" cardinality="required"><ids:propertySet><ids:simpleValue>Pset_WallCommon</ids:simpleValue></ids:propertySet><ids:baseName><ids:simpleValue>FireRating</ids:simpleValue></ids:baseName></ids:property></ids:requirements>
+    </ids:specification>
+    <ids:specification name="Puertas con ancho de al menos 0,8 m" ifcVersion="IFC4">
+      <ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCDOOR</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+      <ids:requirements><ids:attribute cardinality="required"><ids:name><ids:simpleValue>OverallWidth</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:double"><xs:minInclusive value="0.8"/></xs:restriction></ids:value></ids:attribute></ids:requirements>
+    </ids:specification>
+    <ids:specification name="Espacios con nombre descriptivo" ifcVersion="IFC4">
+      <ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCSPACE</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+      <ids:requirements><ids:attribute cardinality="required"><ids:name><ids:simpleValue>LongName</ids:simpleValue></ids:name></ids:attribute></ids:requirements>
+    </ids:specification>
+    <ids:specification name="Artefactos sanitarios con tipo definido" ifcVersion="IFC4">
+      <ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCSANITARYTERMINAL</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+      <ids:requirements><ids:attribute cardinality="required"><ids:name><ids:simpleValue>PredefinedType</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:string"><xs:enumeration value="TOILETPAN"/><xs:enumeration value="WASHHANDBASIN"/><xs:enumeration value="SHOWER"/><xs:enumeration value="SINK"/><xs:enumeration value="BATH"/></xs:restriction></ids:value></ids:attribute></ids:requirements>
+    </ids:specification>
+    <ids:specification name="Muros con clasificación" ifcVersion="IFC4">
+      <ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+      <ids:requirements><ids:classification cardinality="required"><ids:system><ids:simpleValue>Uniclass</ids:simpleValue></ids:system></ids:classification></ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

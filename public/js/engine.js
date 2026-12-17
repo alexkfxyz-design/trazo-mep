@@ -245,7 +245,8 @@ function planChecks(lv,ck,P){const HAB=['dormitorio','sala','comedor','estudio',
   const oc=l.rooms.filter(r=>r.ocup!=null);if(oc.length)ck('fire','Carga de ocupación (modelo IFC)','Dato del modelo BIM',`${oc.reduce((a,r)=>a+(+r.ocup||0),0)} personas en ${oc.length} recintos`,'para incendio y evacuación según destino','info',l.name);
   const ds=(l.openings||[]).filter(o=>o.type==='puerta'&&o.src==='ifc');if(ds.length){const ex=ds.filter(o=>o.exit===true).length,ac=ds.filter(o=>o.acc===true).length,wm=ds.filter(o=>o.w).map(o=>o.w);
    ck('plano','Puertas del modelo IFC','Dato del modelo BIM',`${ds.length} puertas · ${ex} de escape · ${ac} accesibles`,wm.length?`ancho ${fmt(Math.min(...wm),2)}–${fmt(Math.max(...wm),2)} m`:'sin anchos en el modelo','info',l.name)}}
- if(P&&P.bim)P.bim.issues.filter(i=>i.sev==='warn').forEach(i=>ck('plano','Modelo BIM: '+i.label,'Datos del IFC «'+P.bim.file+'»',`${i.n}${i.of>1?' de '+i.of:''}`,'dato completo','warn',i.why))}
+ if(P&&P.bim)P.bim.issues.filter(i=>i.sev==='warn').forEach(i=>ck('plano','Modelo BIM: '+i.label,'Datos del IFC «'+P.bim.file+'»',`${i.n}${i.of>1?' de '+i.of:''}`,'dato completo','warn',i.why));
+ if(P&&P.bim&&P.bim.ids)P.bim.ids.specs.forEach(sp=>ck('plano','IDS: '+sp.name,'IDS «'+(P.bim.ids.title||P.bim.ids.file)+'»',sp.noeval?'no evaluada':sp.app?`${sp.pass} de ${sp.app} cumplen`:'ningún elemento aplica','todos los elementos que aplican',!sp.app||sp.noeval?'info':sp.nfail?'fail':'ok',sp.fails.slice(0,3).map(f=>f.el+': '+f.why).join(' · ')))}
 
 function compute(P,N,opts={}){P=prepPlan(P);N=extNorm(N);applyAgents(P,N);
  const R={checks:[],fixes:[],bom:[],circuits:[],logs:[],ev:{drain:0,water:0,power:0,vent:0,fire:0},D2:{drain:[],water:[],power:[],vent:[],fire:[]},nodes:[],stats:{},norm:N.id,normName:N.nombre,totals:{}};

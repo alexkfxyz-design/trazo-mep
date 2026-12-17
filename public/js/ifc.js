@@ -43,7 +43,11 @@ async function ifcRead(file,onStep){const step=m=>onStep&&onStep(m);const api=aw
  els.forEach(e=>{const l=L(e.id),P=props.get(e.id);e.ow=+V(l.OverallWidth)||null;e.oh=+V(l.OverallHeight)||null;e.hasName=!!(V(l.LongName)||V(l.Name));e.longName=!!V(l.LongName);
   e.fire=pv(P,'FireRating');e.ext=pv(P,'IsExternal');e.acc=pv(P,'HandicapAccessible');e.exit=pv(P,'FireExit');e.occ=pv(P,'OccupancyNumber');e.area=pv(P,'NetFloorArea')??pv(P,'GrossFloorArea');e.npset=P?Object.keys(P).length:0});
  const elevAttr=ids(W.IFCBUILDINGSTOREY).map(id=>V(L(id).Elevation));sts.forEach((s,i)=>s.hasElev=elevAttr[i]!=null);
- api.CloseModel(m);return {sts,els,ctx,tris}}
+ // registro compacto de cada elemento (clase, atributos, propiedades) para revisar con IDS después
+ const REV=IFC_REV();const ATT=['GlobalId','Name','Description','ObjectType','Tag','LongName','PredefinedType','OverallWidth','OverallHeight','Elevation'];
+ const rec=id=>{const l=L(id),a={};ATT.forEach(k=>{const v=V(l[k]);if(v!=null&&v!=='')a[k]=v});return {id,cls:REV[api.GetLineType(m,id)]||'',st:stOf(id),a,p:props.get(id)||{}}};
+ const recs=[...els.keys()].map(rec).concat(sts.map(s=>Object.assign(rec(s.id),{st:s.id})));
+ api.CloseModel(m);return {sts,els,ctx,tris,recs}}
 // muro → eje y espesor (rectángulo de área mínima por componentes principales)
 function wallSeg(e){const p=e.xz,n=p.length/3;if(n<4)return null;let mx=0,mz=0;for(let i=0;i<n;i++){mx+=p[i*3];mz+=p[i*3+1]}mx/=n;mz/=n;let a=0,b=0,c=0;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz;a+=dx*dx;b+=dx*dz;c+=dz*dz}
  const ang=0.5*Math.atan2(2*b,a-c),ux=Math.cos(ang),uz=Math.sin(ang);let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz,u=dx*ux+dz*uz,v=-dx*uz+dz*ux;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
@@ -111,7 +115,7 @@ async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');l
   if(!tgt.points.tablero){const fr=ground.rooms.slice().sort((a,b)=>b.y1-a.y1)[0];tgt.points.tablero={lv:ground.id,x:r2(fr.x0+0.15),y:r2(fr.y1-0.3)}}}
  if(tgt.levels.length>1&&!tgt.points.ducto){const pts=autoShafts(tgt,[]);if(pts.length){tgt.points.ducto={x:pts[0][0],y:pts[0][1]};tgt.shafts=pts.slice(1).map(p=>({x:p[0],y:p[1]}))}}
  if(base){markDirty();renderLevels();renderSide()}else{setProject(P);markDirty()}
- IFC3D.set(tgt.id,Object.assign(IFC3D.get(tgt.id)||{},ctxBy));ifcCtxSave(tgt.id);
+ {const prev=IFC3D.get(tgt.id)||{};const stName={};sts.forEach(x=>stName[x.id]=titleCase(x.name));const recs=D.recs.map(r=>Object.assign(r,{stn:stName[r.st]||'',f:file.name}));IFC3D.set(tgt.id,Object.assign(prev,ctxBy,{_els:(base&&prev._els?prev._els.filter(r=>r.f!==file.name):[]).concat(recs)}))}ifcCtxSave(tgt.id);
  setTool('sel');showView('plano');ST.lv=(tgt.levels.find(l=>l.name===rep.names[0])||tgt.levels[0]).id;renderLevels();renderSide();fitView();drawEd();
  showModal(`<h3>${base?'Pisos del modelo 3D agregados':'Proyecto creado desde el modelo 3D'}</h3>
   <div class="kpis"><div class="kpi"><b>${rep.levels}</b><span>niveles</span></div><div class="kpi"><b>${rep.rooms}</b><span>ambientes</span></div><div class="kpi"><b>${rep.walls}</b><span>muros</span></div><div class="kpi"><b>${rep.fx}</b><span>aparatos del modelo</span></div></div>
@@ -164,4 +168,51 @@ function ifcQuality(fname,sts,all,sorted){const stN=id=>{const s=sts.find(x=>x.i
 function bimHtml(B,full){if(!B)return '';const warn=B.issues.filter(i=>i.sev==='warn'),info=B.issues.filter(i=>i.sev!=='warn');
  const row=i=>`<div class="ci"><span class="ic" style="color:var(${i.sev==='warn'?'--warn':'--muted'})">●</span><div>${esc(i.label)}: <b>${i.n}${i.of>1?' de '+i.of:''}</b><small>${esc(i.why)}${full&&i.ex.length?' · '+esc(i.ex.join('; ')):''}</small></div></div>`;
  return `<div class="bimc"><p class="hint">${B.counts.filter(c=>c[1]).map(c=>`${esc(c[0])}: <b>${c[1]}</b>`).join(' · ')}</p>
-  ${B.issues.length?`<div class="clist">${warn.map(row).join('')}${info.map(row).join('')}</div>`:'<p class="hint">✓ El modelo trae todos los datos que usa Trazo MEP.</p>'}</div>`}
+  ${B.issues.length?`<div class="clist">${warn.map(row).join('')}${info.map(row).join('')}</div>`:'<p class="hint">✓ El modelo trae todos los datos que usa Trazo MEP.</p>'}
+  ${full?`<h4 style="margin:12px 0 4px">Requisitos de información (IDS)</h4>${B.ids?idsHtml(B.ids,false):'<p class="hint">Sube un archivo .ids (buildingSMART) con los requisitos que debe cumplir el modelo: propiedades, atributos y tipos por elemento.</p>'}<button class="btn sm" type="button" data-ids="1">${B.ids?'Revisar con otro IDS':'Revisar con IDS…'}</button>`:''}</div>`}
+{const fi=document.createElement('input');fi.type='file';fi.accept='.ids,.xml';fi.hidden=true;fi.id='fileIds';document.body.appendChild(fi);fi.addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)idsRun(f)});
+ document.addEventListener('click',e=>{if(e.target.closest('[data-ids]'))fi.click()})}
+
+/* ---------- revisión con IDS (Information Delivery Specification, buildingSMART) ---------- */
+let IFC_REVM=null;function IFC_REV(){if(IFC_REVM)return IFC_REVM;IFC_REVM={};for(const k in WebIFC){const v=WebIFC[k];if(/^IFC[A-Z0-9]+$/.test(k)&&typeof v==='number')IFC_REVM[v]=k}return IFC_REVM}
+function idsParse(xml){const doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.querySelector('parsererror'))throw new Error('el archivo no es un XML válido');
+ const kids=(el,name)=>el?[...el.children].filter(c=>c.localName===name):[];const kid=(el,name)=>kids(el,name)[0]||null;
+ // valor: simpleValue o restricción xs (enumeration, pattern, rangos, largo)
+ const val=el=>{if(!el)return null;const sv=kid(el,'simpleValue');if(sv)return {eq:[sv.textContent.trim()]};const r=kid(el,'restriction');if(!r)return null;const o={};
+  const en=kids(r,'enumeration').map(e=>e.getAttribute('value'));if(en.length)o.eq=en;const pt=kids(r,'pattern').map(e=>e.getAttribute('value'));if(pt.length)o.pat=pt;
+  for(const k of ['minInclusive','maxInclusive','minExclusive','maxExclusive','length','minLength','maxLength']){const e=kid(r,k);if(e)o[k]=+e.getAttribute('value')}return o};
+ const facets=el=>el?[...el.children].map(f=>{const t=f.localName,card=f.getAttribute('cardinality')||(f.getAttribute('minOccurs')==='0'?'optional':'required');
+  if(t==='entity')return {t,name:val(kid(f,'name')),pre:val(kid(f,'predefinedType'))};
+  if(t==='attribute')return {t,card,name:val(kid(f,'name')),value:val(kid(f,'value'))};
+  if(t==='property')return {t,card,pset:val(kid(f,'propertySet')),base:val(kid(f,'baseName')||kid(f,'name')),value:val(kid(f,'value'))};
+  return {t,card,unsup:true}}):[];
+ const root=doc.documentElement,info=kid(root,'info'),specs=kids(kid(root,'specifications'),'specification');
+ return {title:info&&kid(info,'title')?kid(info,'title').textContent.trim():'',specs:specs.map(sp=>({name:sp.getAttribute('name')||'Especificación',desc:sp.getAttribute('description')||'',app:facets(kid(sp,'applicability')),req:facets(kid(sp,'requirements'))}))}}
+function idsMatch(R,v){if(!R)return v!==undefined&&v!==null&&v!=='';if(v===undefined||v===null||v==='')return false;const sv=typeof v==='boolean'?(v?'TRUE':'FALSE'):String(v);
+ if(R.eq&&!R.eq.some(x=>x===sv||x.toUpperCase()===sv.toUpperCase()||(!isNaN(+x)&&!isNaN(+sv)&&Math.abs(+x-+sv)<1e-6)))return false;
+ if(R.pat&&!R.pat.every(p=>{try{return new RegExp('^(?:'+p+')$').test(sv)}catch(e){return true}}))return false;
+ const n=+sv;if(R.minInclusive!=null&&!(n>=R.minInclusive))return false;if(R.maxInclusive!=null&&!(n<=R.maxInclusive))return false;if(R.minExclusive!=null&&!(n>R.minExclusive))return false;if(R.maxExclusive!=null&&!(n<R.maxExclusive))return false;
+ if(R.length!=null&&sv.length!==R.length)return false;if(R.minLength!=null&&sv.length<R.minLength)return false;if(R.maxLength!=null&&sv.length>R.maxLength)return false;return true}
+const idsNames=(R,keys)=>keys.filter(k=>idsMatch(R,k));
+// cada faceta: ¿lo cumple el elemento? devuelve [ok, motivo]
+function idsFacet(f,e,asReq){const show=R=>{if(!R)return '';if(R.eq)return R.eq.join(' | ');if(R.pat)return 'patrón '+R.pat.join(' | ');const o=[];if(R.minInclusive!=null)o.push('≥ '+R.minInclusive);if(R.minExclusive!=null)o.push('> '+R.minExclusive);if(R.maxInclusive!=null)o.push('≤ '+R.maxInclusive);if(R.maxExclusive!=null)o.push('< '+R.maxExclusive);if(R.length!=null)o.push(R.length+' caracteres');if(R.minLength!=null)o.push('mín. '+R.minLength+' caracteres');if(R.maxLength!=null)o.push('máx. '+R.maxLength+' caracteres');return o.join(' y ')||'un valor'};
+ if(f.unsup)return [null,`faceta «${f.t}» no evaluada`];
+ if(f.t==='entity'){const ok=idsMatch(f.name,e.cls)&&(!f.pre||idsMatch(f.pre,e.a.PredefinedType));return [ok,ok?'':`es ${e.cls}${e.a.PredefinedType?' · '+e.a.PredefinedType:''}, se pide ${show(f.name)}${f.pre?' · '+show(f.pre):''}`]}
+ if(f.t==='attribute'){const ks=idsNames(f.name,Object.keys(e.a));const has=ks.length>0,okv=has&&ks.some(k=>!f.value||idsMatch(f.value,e.a[k]));
+  if(f.card==='prohibited')return [!has,has?`no debería tener ${ks.join(', ')}`:''];if(!has)return [f.card==='optional'&&asReq,`falta el atributo ${show(f.name)}`];return [okv,okv?'':`${ks[0]} = «${e.a[ks[0]]}», se pide ${show(f.value)}`]}
+ if(f.t==='property'){const hits=[];for(const ps of idsNames(f.pset,Object.keys(e.p)))for(const b of idsNames(f.base,Object.keys(e.p[ps]))){const v=e.p[ps][b];if(v!==undefined&&v!==null&&v!=='')hits.push([ps,b,v])}
+  if(f.card==='prohibited')return [!hits.length,hits.length?`no debería tener ${hits[0][0]}.${hits[0][1]}`:''];if(!hits.length)return [f.card==='optional'&&asReq,`falta ${show(f.pset)}.${show(f.base)}`];
+  const ok=hits.some(h=>!f.value||idsMatch(f.value,h[2]));return [ok,ok?'':`${hits[0][0]}.${hits[0][1]} = «${hits[0][2]}», se pide ${show(f.value)}`]}
+ return [null,'']}
+function idsCheck(ids,recs){return ids.specs.map(sp=>{const appl=recs.filter(e=>sp.app.every(f=>idsFacet(f,e,false)[0]!==false));let pass=0;const fails=[];
+  const unsup=[...new Set(sp.app.concat(sp.req).filter(f=>f.unsup).map(f=>f.t))];
+  for(const e of appl){const why=sp.req.map(f=>idsFacet(f,e,true)).filter(r=>r[0]===false).map(r=>r[1]);if(why.length)fails.push({el:`${e.a.Name||e.a.LongName||e.cls} (#${e.id})${e.stn?' · '+e.stn:''}`,why:why.join('; ')});else pass++}
+  const noeval=sp.req.length>0&&sp.req.every(f=>f.unsup);return {name:sp.name,desc:sp.desc,app:appl.length,pass:noeval?0:pass,nfail:noeval?0:fails.length,fails:fails.slice(0,25),unsup,noeval}})}
+async function idsRun(file){const P=ST.P;if(!P||!P.bim){toast('Primero importa un modelo IFC.',4000);return}
+ const v=await ifcCtxLoad(P.id);const recs=v&&v._els;if(!recs||!recs.length){toast('Los datos del modelo no están en este navegador. Vuelve a importar el IFC aquí para revisarlo con IDS.',7000);return}
+ let ids;try{ids=idsParse(await file.text())}catch(e){toast('No se pudo leer el IDS: '+e.message,6000);return}
+ if(!ids.specs.length){toast('El archivo no trae especificaciones IDS.',5000);return}
+ const specs=idsCheck(ids,recs);P.bim.ids={file:file.name,title:ids.title,date:new Date().toLocaleDateString('es-CL'),specs};markDirty();
+ const ok=specs.filter(s=>!s.nfail&&s.app&&!s.noeval).length;showModal(`<h3>Revisión IDS · ${esc(ids.title||file.name)}</h3>${idsHtml(P.bim.ids,true)}<div class="row"><button class="btn primary" type="button" data-act="mclose">Cerrar</button></div>`);
+ toast(`${ok} de ${specs.length} especificaciones cumplen.`,4500);if(ST.view==='calculo'&&typeof renderCalc==='function')renderCalc()}
+function idsHtml(I,full){if(!I)return '';return `<p class="hint">IDS «${esc(I.title||I.file)}» · revisado ${esc(I.date)} · Calcula de nuevo para verlo en Verificaciones.</p><div class="clist">${I.specs.map(s=>`<div class="ci"><span class="ic" style="color:var(${!s.app||s.noeval?'--muted':s.nfail?'--bad':'--ok'})">${!s.app||s.noeval?'○':s.nfail?'✕':'✓'}</span><div>${esc(s.name)}: <b>${s.noeval?`no evaluada (${s.app} elementos aplican)`:s.app?`${s.pass} de ${s.app} cumplen`:'ningún elemento aplica'}</b><small>${s.desc?esc(s.desc)+' · ':''}${s.unsup.length?'no evaluado: '+esc(s.unsup.join(', '))+' · ':''}${s.fails.slice(0,full?8:2).map(f=>esc(f.el+': '+f.why)).join(' · ')}${s.nfail>(full?8:2)?` · y ${s.nfail-(full?8:2)} más`:''}</small></div></div>`).join('')}</div>`}

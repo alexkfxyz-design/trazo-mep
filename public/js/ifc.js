@@ -47,7 +47,8 @@ async function ifcRead(file,onStep){const step=m=>onStep&&onStep(m);const api=aw
  const REV=IFC_REV();const ATT=['GlobalId','Name','Description','ObjectType','Tag','LongName','PredefinedType','OverallWidth','OverallHeight','Elevation'];
  const rec=id=>{const l=L(id),a={};ATT.forEach(k=>{const v=V(l[k]);if(v!=null&&v!=='')a[k]=v});return {id,cls:REV[api.GetLineType(m,id)]||'',st:stOf(id),a,p:props.get(id)||{}}};
  const recs=[...els.keys()].map(rec).concat(sts.map(s=>Object.assign(rec(s.id),{st:s.id})));
- api.CloseModel(m);return {sts,els,ctx,tris,recs}}
+ let coord=null;try{const cm=api.GetCoordinationMatrix(m);coord=cm?Array.from(cm):null}catch(e){}
+ api.CloseModel(m);return {sts,els,ctx,tris,recs,coord}}
 // muro → eje y espesor (rectángulo de área mínima por componentes principales)
 function wallSeg(e){const p=e.xz,n=p.length/3;if(n<4)return null;let mx=0,mz=0;for(let i=0;i<n;i++){mx+=p[i*3];mz+=p[i*3+1]}mx/=n;mz/=n;let a=0,b=0,c=0;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz;a+=dx*dx;b+=dx*dz;c+=dz*dz}
  const ang=0.5*Math.atan2(2*b,a-c),ux=Math.cos(ang),uz=Math.sin(ang);let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(let i=0;i<n;i++){const dx=p[i*3]-mx,dz=p[i*3+1]-mz,u=dx*ux+dz*uz,v=-dx*uz+dz*ux;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
@@ -108,6 +109,8 @@ async function ifcImport(file,mode){progressModal('Cargando el lector IFC…');l
   ctxBy[l.id]=Object.values(buckets).map(b=>({col:b.col,wall:b.wall,pos:new Float32Array(b.pos),idx:new Uint32Array(b.idx)}))});
  if(!rep.levels){$('#modal').hidden=true;toast('El IFC no trae pisos con muros ni espacios que se puedan usar.',7000);return}
  tgt.bim=ifcQuality(file.name,sts,all,sorted);
+ // referencia de coordenadas para devolver las instalaciones al mismo lugar del modelo original
+ if(!tgt.ifcRef)tgt.ifcRef={file:file.name,ox,oy,E0,coord:D.coord};
  // puntos de conexión y ductos
  const lv=tgt.levels.slice().sort((a,b)=>a.elev-b.elev),ground=lv.find(l=>l.elev>=-0.05&&l.rooms.length)||lv.find(l=>l.rooms.length);
  if(ground){const bx=[Math.min(...ground.rooms.map(r=>r.x0)),Math.min(...ground.rooms.map(r=>r.y0)),Math.max(...ground.rooms.map(r=>r.x1)),Math.max(...ground.rooms.map(r=>r.y1))];const r2=v=>+v.toFixed(2);
